@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<schema xmlns="http://xlate.io/EDISchema/v4">
+    <include schemaLocation="file:./src/test/resources/EDIFACT/issue631/out-of-order-transaction-schema.xml" />
+
+    <implementation>
+        <sequence>
+            <segment type="SE1"/>
+            <loop type="LOOP" code="LOOP">
+                <sequence>
+                    <segment type="SE2">
+                        <sequence>
+                            <element position="1"/>
+                        </sequence>
+                    </segment>
+                    <segment type="SE3">
+                        <sequence>
+                            <element position="1"/>
+                        </sequence>
+                    </segment>
+                    <segment type="SE4">
+                        <sequence>
+                            <element position="1"/>
+                        </sequence>
+                    </segment>
+                    <segment type="SE5">
+                        <sequence>
+                            <element position="1"/>
+                        </sequence>
+                    </segment>
+                </sequence>
+            </loop>
+        </sequence>
+    </implementation>
+</schema>

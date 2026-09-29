@@ -34,7 +34,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.Reader;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.URL;
@@ -48,6 +47,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
@@ -1889,6 +1889,78 @@ class StaEDIStreamReaderTest implements ConstantsTest {
         }
 
         assertEquals(0, unexpected.size());
+    }
+
+    @Test
+    void testValidatorReportsCorrectSegment_Issue631() throws Exception {
+        EDIInputFactory factory = EDIInputFactory.newFactory();
+        Schema transSchema = SchemaFactory.newFactory()
+                                          .createSchema(getClass().getResourceAsStream("/EDIFACT/issue631/out-of-order-impl-schema.xml"));
+        factory.setProperty(EDIInputFactory.EDI_VALIDATE_CONTROL_STRUCTURE, true);
+        factory.setProperty(EDIInputFactory.EDI_VALIDATE_CONTROL_CODE_VALUES, false);
+        EDIStreamReader reader = factory.createEDIStreamReader(getClass().getResourceAsStream("/EDIFACT/issue631/null-pointer-example.edi"));
+        List<Object> unexpected = new ArrayList<>();
+
+        class UnexpectedError {
+            EDIStreamValidationError type;
+            String text;
+            String referenceCode;
+            Location location;
+
+            public UnexpectedError(
+                    EDIStreamValidationError type,
+                    String text,
+                    String referenceCode,
+                    Location location) {
+                super();
+                this.type = type;
+                this.text = text;
+                this.referenceCode = referenceCode;
+                this.location = location;
+            }
+
+            @Override
+            public String toString() {
+                return "UnexpectedError [type=" + type + ", text=" + text + ", referenceCode=" + referenceCode
+                        + ", location=" + location + "]";
+            }
+
+        }
+
+        try {
+            while (reader.hasNext()) {
+                switch (reader.next()) {
+                case START_TRANSACTION:
+                    reader.setTransactionSchema(transSchema);
+                    break;
+                case SEGMENT_ERROR:
+                case ELEMENT_OCCURRENCE_ERROR:
+                case ELEMENT_DATA_ERROR:
+                    unexpected.add(new UnexpectedError(
+                        reader.getErrorType(),
+                        reader.getText(),
+                        reader.getReferenceCode(),
+                        reader.getLocation().copy()));
+                    break;
+                default:
+                    break;
+                }
+            }
+        } catch (Exception e) {
+            unexpected.add(e);
+        } finally {
+            reader.close();
+        }
+
+        Supplier<String> msg = () -> unexpected.stream().map(Object::toString).collect(Collectors.joining(",\n\t", "Unexpected: [\n\t", "\n]"));
+
+        // Only the out of sequence segment should be reported; SE3 arrives later than
+        // expected, so the missing-usage errors for SE3 must not be reported.
+        assertEquals(1, unexpected.size(), msg);
+        UnexpectedError error = (UnexpectedError) unexpected.get(0);
+        assertEquals(EDIStreamValidationError.SEGMENT_NOT_IN_PROPER_SEQUENCE, error.type, msg);
+        assertEquals("SE3", error.text, msg);
+        assertEquals(7, error.location.getSegmentPosition(), msg);
     }
 
     /**
