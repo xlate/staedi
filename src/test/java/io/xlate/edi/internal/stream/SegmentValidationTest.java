@@ -247,6 +247,38 @@ class SegmentValidationTest {
     }
 
     @Test
+    void testSkippedMandatoryNeverArrives_ReportedOnce() throws EDISchemaException, EDIStreamException {
+        EDIInputFactory factory = EDIInputFactory.newFactory();
+        // S12 is required but never appears; S13 and S19 are received in sequence
+        InputStream stream = new ByteArrayInputStream((""
+                + "ISA*00*          *00*          *ZZ*ReceiverID     *ZZ*Sender         *050812*1953*^*00501*508121953*0*P*:~"
+                + "S01*X~"
+                + "S11*X~"
+                + "S13*X~"
+                + "S14*X~"
+                + "S19*X~"
+                + "S09*X~"
+                + "IEA*1*508121953~").getBytes());
+
+        SchemaFactory schemaFactory = SchemaFactory.newFactory();
+        URL schemaLocation = getClass().getResource("/x12/EDISchemaSegmentValidation.xml");
+        Schema schema = schemaFactory.createSchema(schemaLocation);
+
+        EDIStreamReader reader = factory.createEDIStreamReader(stream, schema);
+        reader = factory.createFilteredReader(reader, segmentErrorFilter);
+
+        assertEquals(EDIStreamEvent.START_TRANSACTION, reader.next(), "Expecting start of transaction");
+        reader.setTransactionSchema(schemaFactory.createSchema(getClass().getResource("/x12/EDISchemaSegmentValidationTx.xml")));
+
+        assertTrue(reader.hasNext(), "Segment errors do not exist");
+        reader.next();
+        assertEquals(EDIStreamValidationError.MANDATORY_SEGMENT_MISSING, reader.getErrorType());
+        assertEquals("S12", reader.getText());
+
+        assertTrue(!reader.hasNext(), "Unexpected segment errors exist");
+    }
+
+    @Test
     void testSegmentNotDefined()
             throws EDISchemaException,
             EDIStreamException {

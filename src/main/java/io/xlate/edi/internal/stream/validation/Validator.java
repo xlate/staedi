@@ -112,6 +112,7 @@ public class Validator {
     private String[] controlReferences = referenceScratch.clone();
 
     private final List<UsageError> useErrors = new ArrayList<>();
+    private int carriedUsageErrors;
     private final List<UsageError> elementErrors = new ArrayList<>(5);
 
     private int depth = 1;
@@ -233,6 +234,7 @@ public class Validator {
 
         implSegmentCandidates.clear();
         useErrors.clear();
+        carriedUsageErrors = 0;
         elementErrors.clear();
         initial = true;
     }
@@ -451,7 +453,9 @@ public class Validator {
 
         // Version specific validation must be complete by the end of a segment
         revalidationQueue.clear();
-        useErrors.clear();
+        // Usage errors from earlier segments remain pending; those recorded while searching for
+        // this segment are only valid if the segment is found (see checkUnexpectedSegment)
+        carriedUsageErrors = useErrors.size();
         boolean handled = false;
 
         while (!handled) {
@@ -482,8 +486,6 @@ public class Validator {
                 }
             }
         }
-
-        handleMissingMandatory(handler);
     }
 
     public void countSegment(CharSequence tag) {
@@ -631,9 +633,9 @@ public class Validator {
         completeLoops(handler, startDepth);
         current.incrementUsage();
         current.resetChildren();
+        retractUsageErrors(current.getId());
 
         if (current.exceedsMaximumUsage(SEGMENT_VERSION)) {
-            handleMissingMandatory(handler);
             handler.segmentError(current.getId(), current.getLink(), SEGMENT_EXCEEDS_MAXIMUM_USE);
         }
 
@@ -706,11 +708,11 @@ public class Validator {
             final UsageNode segmentNode = toSegment(node);
 
             if (!segmentNode.isImplementation()) {
-                useErrors.add(new UsageError(segmentNode.getLink(), MANDATORY_SEGMENT_MISSING, node.getDepth()));
+                addUsageError(new UsageError(segmentNode.getLink(), MANDATORY_SEGMENT_MISSING, node.getDepth()));
             } else if (node.getNodeType() == Type.SEGMENT) {
-                useErrors.add(new UsageError(segmentNode.getLink(), IMPLEMENTATION_SEGMENT_BELOW_MINIMUM_USE, node.getDepth()));
+                addUsageError(new UsageError(segmentNode.getLink(), IMPLEMENTATION_SEGMENT_BELOW_MINIMUM_USE, node.getDepth()));
             } else {
-                useErrors.add(new UsageError(segmentNode.getParent().getLink(), IMPLEMENTATION_LOOP_OCCURS_UNDER_MINIMUM_TIMES, node.getDepth()));
+                addUsageError(new UsageError(segmentNode.getParent().getLink(), IMPLEMENTATION_LOOP_OCCURS_UNDER_MINIMUM_TIMES, node.getDepth()));
             }
         }
     }
@@ -732,6 +734,8 @@ public class Validator {
         }
 
         completeLoops(handler, startDepth);
+        // A new occurrence of this loop begins; the previous occurrence's children are complete
+        handleMissingMandatory(handler, current.getDepth());
         boolean implUnusedSegment = false;
 
         if (currentImpl != null) {
@@ -827,7 +831,9 @@ public class Validator {
             UsageNode next = current.getSiblingById(tag);
 
             if (next != null && !next.isFirstChild()) {
-                useErrors.clear();
+                // The segment was skipped earlier but has now arrived out of order; its
+                // missing-usage errors no longer apply.
+                retractUsageErrors(tag);
                 handler.segmentError(next.getId(), next.getLink(), SEGMENT_NOT_IN_PROPER_SEQUENCE);
 
                 next.incrementUsage();
@@ -862,7 +868,7 @@ public class Validator {
                 // Unexpected segment... must reset our position!
                 segmentExpected = false;
                 this.depth = startDepth;
-                useErrors.clear();
+                reportCarriedUsageErrors(handler);
 
                 if (schema.containsSegment(tagString)) {
                     handler.segmentError(tag, null, UNEXPECTED_SEGMENT);
@@ -875,6 +881,47 @@ public class Validator {
         }
 
         return handled;
+    }
+
+    /**
+     * The segment has arrived, so any usage error for its absence no longer applies.
+     */
+    private void retractUsageErrors(CharSequence segmentId) {
+        useErrors.removeIf(error -> error.typeReference.getReferencedType().getId().contentEquals(segmentId));
+    }
+
+    private void addUsageError(UsageError error) {
+        // The search for a skipped segment is repeated after an out-of-order segment; report it once
+        for (UsageError pending : useErrors) {
+            if (pending.typeReference == error.typeReference && pending.error == error.error) {
+                return;
+            }
+        }
+
+        useErrors.add(error);
+    }
+
+    /**
+     * Report the usage errors carried over from earlier segments, discarding those
+     * recorded while searching for an unexpected segment.
+     */
+    private void reportCarriedUsageErrors(ValidationEventHandler handler) {
+        for (int i = 0; i < carriedUsageErrors; i++) {
+            useErrors.get(i).handleSegmentError(handler);
+        }
+
+        useErrors.clear();
+        carriedUsageErrors = 0;
+    }
+
+    /**
+     * Report the usage requirements still pending. Call when the enclosing structure
+     * (transaction or interchange) has ended, so no further segment can satisfy them.
+     *
+     * @param handler validation handler
+     */
+    public void reportPendingUsage(ValidationEventHandler handler) {
+        handleMissingMandatory(handler);
     }
 
     private void handleMissingMandatory(ValidationEventHandler handler) {

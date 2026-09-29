@@ -433,6 +433,8 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     @Override
     public EDIStreamWriter endInterchange() throws EDIStreamException {
         ensureLevel(LEVEL_INTERCHANGE);
+        // Usage requirements still pending can no longer be satisfied; report them before the level changes
+        validate(validator -> validator.reportPendingUsage(this));
         level = LEVEL_INITIAL;
         flush();
         return this;
@@ -940,6 +942,8 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
             transaction = true;
             transactionSchemaAllowed = true;
             if (transactionValidator != null) {
+                // Usage requirements of the previous transaction are complete
+                transactionValidator.reportPendingUsage(this);
                 transactionValidator.reset();
             }
         }
