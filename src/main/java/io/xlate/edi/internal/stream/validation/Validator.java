@@ -751,10 +751,8 @@ public class Validator {
             }
         }
 
-        if (current instanceof ControlUsageNode) {
-            // Clear the previous occurrence's values before the loop start is reported
-            ((ControlUsageNode) current).clearValues();
-        }
+        // Clear the previous occurrence's values before the loop start is reported
+        clearControlValues(current);
 
         if (currentImpl != null && implSegmentSelected) {
             loopStack.push(currentImpl);
@@ -782,6 +780,12 @@ public class Validator {
         }
 
         return true;
+    }
+
+    static void clearControlValues(UsageNode node) {
+        if (node instanceof ControlUsageNode) {
+            ((ControlUsageNode) node).clearValues();
+        }
     }
 
     boolean handleLoopEnd(UsageCursor cursor, UsageCursor startLoop, CharSequence tag, int startDepth, ValidationEventHandler handler) {
