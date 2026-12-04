@@ -35,6 +35,9 @@ jobs:
           server-password: MAVEN_CENTRAL_PASSWORD # env variable for token in deploy
           gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }} # Value of the GPG private key to import
           gpg-passphrase: MAVEN_GPG_PASSPHRASE # env variable for GPG private key passphrase
+          mvn-repositories: |
+            gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
+          mvn-repositories-prioritize-central: false
 
       - name: Setup Maven Cache
         uses: actions/cache@v6
