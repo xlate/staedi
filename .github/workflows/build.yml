@@ -44,6 +44,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: ${{matrix.java}}
+          mvn-repositories: |
+            gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
+          mvn-repositories-prioritize-central: false
 
       - name: Setup Maven Cache
         uses: actions/cache@v6
@@ -82,6 +85,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: 21
+          mvn-repositories: |
+            gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
+          mvn-repositories-prioritize-central: false
 
       - name: Setup Maven Cache
         uses: actions/cache@v6
