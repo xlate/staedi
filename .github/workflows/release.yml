@@ -76,3 +76,4 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           milestone-title: v${{ steps.metadata.outputs.current-version }}
+          milestone-next: ${{ steps.metadata.outputs.next-version }}
