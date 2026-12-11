@@ -30,63 +30,63 @@ class EDIFACTDialectTest {
 
     @Test
     void testEDIFACTADialect() throws EDIException {
-        Dialect edifact = DialectFactory.getDialect("UNA".toCharArray(), 0, 3, null);
+        Dialect edifact = DialectFactory.getDialect("UNA".toCharArray(), 0, 3, null, new CharacterSet());
         assertTrue(edifact instanceof EDIFACTDialect, "Incorrect type");
     }
 
     @Test
     void testEDIFACTBDialect() throws EDIException {
-        Dialect edifact = DialectFactory.getDialect("UNB".toCharArray(), 0, 3, null);
+        Dialect edifact = DialectFactory.getDialect("UNB".toCharArray(), 0, 3, null, new CharacterSet());
         assertTrue(edifact instanceof EDIFACTDialect, "Incorrect type");
     }
 
     @Test
     void testGetEnvelopeTagA() throws EDIException {
-        Dialect edifact = DialectFactory.getDialect("UNA".toCharArray(), 0, 3, null);
+        Dialect edifact = DialectFactory.getDialect("UNA".toCharArray(), 0, 3, null, new CharacterSet());
         assertEquals("UNA", edifact.getHeaderTag(), "Incorrect header tag");
     }
 
     @Test
     void testGetEnvelopeTagB() throws EDIException {
-        Dialect edifact = DialectFactory.getDialect("UNB".toCharArray(), 0, 3, null);
+        Dialect edifact = DialectFactory.getDialect("UNB".toCharArray(), 0, 3, null, new CharacterSet());
         assertEquals("UNB", edifact.getHeaderTag(), "Incorrect header tag");
     }
 
     @Test
     void testGetVersionA() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location);
         CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location, characters);
         "UNA:+. *'UNB+UNOA:1+111111111:1+222222222:1+200726:1455+1'".chars().forEach(c -> {
             location.incrementOffset(c);
-            edifact.appendHeader(characters, (char) c);
+            edifact.appendHeader((char) c);
         });
         assertNotNull(edifact.getServiceAdviceLocation());
-        edifact.initialize(characters);
+        edifact.initialize();
         assertArrayEquals(new String[] { "UNOA", "1" }, edifact.getVersion(), "Invalid version");
     }
 
     @Test
     void testGetVersionB() throws EDIException {
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNB".toCharArray(), 0, 3, null);
-        edifact.header = new StringBuilder("UNB+UNOA:1+005435656:1+006415160:1+060515:1434+00000000000778'");
         CharacterSet characters = new CharacterSet();
-        edifact.initialize(characters);
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNB".toCharArray(), 0, 3, null, characters);
+        edifact.header = new StringBuilder("UNB+UNOA:1+005435656:1+006415160:1+060515:1434+00000000000778'");
+        edifact.initialize();
         assertArrayEquals(new String[] { "UNOA", "1" }, edifact.getVersion(), "Invalid version");
     }
 
     @Test
     void testBlankReleaseCharPreVersion4() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location);
         CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location, characters);
         "UNA:+. *'UNB+UNOA:1+111111111:1+222222222:1+200726:1455+1'".chars().forEach(c -> {
             location.incrementOffset(c);
-            edifact.appendHeader(characters, (char) c);
+            edifact.appendHeader((char) c);
         });
 
         assertNotNull(edifact.getServiceAdviceLocation());
-        assertTrue(edifact.initialize(characters));
+        assertTrue(edifact.initialize());
         assertEquals('\'', edifact.getSegmentTerminator());
         assertEquals('+', edifact.getDataElementSeparator());
         assertEquals(':', edifact.getComponentElementSeparator());
@@ -98,15 +98,15 @@ class EDIFACTDialectTest {
     @Test
     void testBlankReleaseCharVersion4() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location);
         CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location, characters);
         "UNA:+. *'UNB+UNOA:4+111111111:1+222222222:1+200726:1455+1'".chars().forEach(c -> {
             location.incrementOffset(c);
-            edifact.appendHeader(characters, (char) c);
+            edifact.appendHeader((char) c);
         });
 
         assertNotNull(edifact.getServiceAdviceLocation());
-        assertTrue(edifact.initialize(characters));
+        assertTrue(edifact.initialize());
         assertEquals('\'', edifact.getSegmentTerminator());
         assertEquals('+', edifact.getDataElementSeparator());
         assertEquals(':', edifact.getComponentElementSeparator());
@@ -118,15 +118,15 @@ class EDIFACTDialectTest {
     @Test
     void testDecimalMarkIgnoredVersion4() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location);
         CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location, characters);
         "UNA:+_ *'UNB+UNOA:4+111111111:1+222222222:1+200726:1455+1'".chars().forEach(c -> {
             location.incrementOffset(c);
-            edifact.appendHeader(characters, (char) c);
+            edifact.appendHeader((char) c);
         });
 
         assertNotNull(edifact.getServiceAdviceLocation());
-        assertTrue(edifact.initialize(characters));
+        assertTrue(edifact.initialize());
         assertTrue(edifact.isDecimalMark('.'));
         assertTrue(edifact.isDecimalMark(','));
         assertFalse(edifact.isDecimalMark('_'));
@@ -135,15 +135,15 @@ class EDIFACTDialectTest {
     @Test
     void testBlankSegmentTermPreVersion4() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location);
         CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location, characters);
         "UNA:+.\\* UNB+UNOA:3+111111111:1+222222222:1+200726:1455+1 ".chars().forEach(c -> {
             location.incrementOffset(c);
-            edifact.appendHeader(characters, (char) c);
+            edifact.appendHeader((char) c);
         });
 
         assertNotNull(edifact.getServiceAdviceLocation());
-        assertTrue(edifact.initialize(characters));
+        assertTrue(edifact.initialize());
         assertEquals(' ', edifact.getSegmentTerminator());
         assertEquals('+', edifact.getDataElementSeparator());
         assertEquals(':', edifact.getComponentElementSeparator());
@@ -155,15 +155,15 @@ class EDIFACTDialectTest {
     @Test
     void testDecimalMarkUsedPreVersion4() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location);
         CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location, characters);
         "UNA:+,\\* UNB+UNOA:3+111111111:1+222222222:1+200726:1455+1 ".chars().forEach(c -> {
             location.incrementOffset(c);
-            edifact.appendHeader(characters, (char) c);
+            edifact.appendHeader((char) c);
         });
 
         assertNotNull(edifact.getServiceAdviceLocation());
-        assertTrue(edifact.initialize(characters));
+        assertTrue(edifact.initialize());
         assertFalse(edifact.isDecimalMark('.'));
         assertTrue(edifact.isDecimalMark(','));
     }
@@ -171,54 +171,54 @@ class EDIFACTDialectTest {
     @Test
     void testBlankVersionUNA() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location);
         CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location, characters);
         "UNA:+.?*'UNB+".chars().forEach(c -> {
             location.incrementOffset(c);
-            assertTrue(edifact.appendHeader(characters, (char) c));
+            assertTrue(edifact.appendHeader((char) c));
         });
-        assertFalse(edifact.appendHeader(characters, '+'));
+        assertFalse(edifact.appendHeader('+'));
     }
 
     @Test
     void testBlankVersionUNB() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNB".toCharArray(), 0, 3, location);
         CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNB".toCharArray(), 0, 3, location, characters);
         "UNB++111111111:1+222222222:1+200726:1455+1".chars().forEach(c -> {
             location.incrementOffset(c);
-            assertTrue(edifact.appendHeader(characters, (char) c));
+            assertTrue(edifact.appendHeader((char) c));
         });
         assertNull(edifact.getServiceAdviceLocation());
-        assertFalse(edifact.appendHeader(characters, '\''));
+        assertFalse(edifact.appendHeader('\''));
     }
 
     @Test
     void testInvalidState_HeaderUBN() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location);
         CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location, characters);
         "UNA:+.?*'".chars().forEach(c -> {
             location.incrementOffset(c);
-            edifact.appendHeader(characters, (char) c);
+            edifact.appendHeader((char) c);
         });
         assertNotNull(edifact.getServiceAdviceLocation());
-        assertTrue(edifact.appendHeader(characters, 'U'));
-        assertFalse(edifact.appendHeader(characters, 'B'));
+        assertTrue(edifact.appendHeader('U'));
+        assertFalse(edifact.appendHeader('B'));
     }
 
     @Test
     void testInvalidState_HeaderUNC() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location);
         CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNA".toCharArray(), 0, 3, location, characters);
         "UNA:+.?*'".chars().forEach(c -> {
             location.incrementOffset(c);
-            edifact.appendHeader(characters, (char) c);
+            edifact.appendHeader((char) c);
         });
-        assertTrue(edifact.appendHeader(characters, 'U'));
-        assertTrue(edifact.appendHeader(characters, 'N'));
-        assertTrue(edifact.appendHeader(characters, 'C'));
-        assertFalse(edifact.appendHeader(characters, '+'));
+        assertTrue(edifact.appendHeader('U'));
+        assertTrue(edifact.appendHeader('N'));
+        assertTrue(edifact.appendHeader('C'));
+        assertFalse(edifact.appendHeader('+'));
     }
 }

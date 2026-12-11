@@ -50,15 +50,14 @@ public class X12Dialect extends Dialect {
     char[] header;
     private int index = -1;
 
-    private CharacterSet characters;
     private static final int TX_AGENCY = 0;
     private static final int TX_VERSION = 1;
 
     private String agencyCode;
     private String groupVersion;
 
-    X12Dialect() {
-        super(State.DialectCode.X12, new String[2]);
+    X12Dialect(CharacterSet characters) {
+        super(State.DialectCode.X12, new String[2], characters);
         segmentDelimiter = DFLT_SEGMENT_TERMINATOR;
         elementDelimiter = DFLT_DATA_ELEMENT_SEPARATOR;
         decimalMark = '.';
@@ -79,7 +78,7 @@ public class X12Dialect extends Dialect {
         return version;
     }
 
-    boolean initialize(CharacterSet characters) {
+    boolean initialize() {
         for (int i = 0, m = X12_ISA_LENGTH; i < m; i++) {
             if (elementDelimiterOffsets.contains(i)) {
                 if (elementDelimiter != header[i]) {
@@ -113,7 +112,6 @@ public class X12Dialect extends Dialect {
             elementRepeater = '\0';
         }
 
-        this.characters = characters;
         initialized = true;
         return true;
     }
@@ -132,7 +130,7 @@ public class X12Dialect extends Dialect {
     }
 
     @Override
-    public boolean appendHeader(CharacterSet characters, char value) {
+    public boolean appendHeader(char value) {
         index++;
 
         switch (index) {
@@ -160,7 +158,7 @@ public class X12Dialect extends Dialect {
         boolean proceed = true;
 
         if (index == X12_SEGMENT_OFFSET) {
-            initialize(characters);
+            initialize();
             proceed = isConfirmed();
         }
 

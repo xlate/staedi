@@ -74,6 +74,7 @@
 
   <simpleType name="elementBaseType">
     <restriction base="string">
+      <enumeration value="alphabetic"/>
       <enumeration value="binary"/>
       <enumeration value="date"/>
       <enumeration value="decimal"/>

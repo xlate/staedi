@@ -24,13 +24,53 @@ import java.util.Set;
 public interface EDISimpleType extends EDIType {
 
     public enum Base {
+        /**
+         * Character string. Any valid character is accepted; control characters
+         * are rejected.
+         */
         STRING,
+
+        /**
+         * Integer value made of digits, with an optional leading minus sign.
+         */
         NUMERIC,
+
+        /**
+         * Decimal value made of digits, with an optional leading minus sign and
+         * a decimal mark.
+         */
         DECIMAL,
+
+        /**
+         * Date value made of digits, checked for length and calendar validity
+         * (for example YYMMDD or CCYYMMDD).
+         */
         DATE,
+
+        /**
+         * Time value made of digits, such as HHMM or HHMMSS.
+         */
         TIME,
+
+        /**
+         * Binary data. The value is not validated as characters; the element
+         * immediately preceding it holds the length of the binary value.
+         */
         BINARY,
-        IDENTIFIER;
+
+        /**
+         * Identifier value. Validated the same as {@link #STRING}: any valid
+         * character is accepted and control characters are rejected.
+         */
+        IDENTIFIER,
+
+        /**
+         * Alphabetic value made of letters and spaces only. Digits and
+         * punctuation are rejected.
+         *
+         * @since 1.28
+         */
+        ALPHABETIC;
 
         public static Base fromString(String value) {
             for (Base entry : values()) {

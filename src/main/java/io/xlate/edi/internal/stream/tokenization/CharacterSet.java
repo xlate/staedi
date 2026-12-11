@@ -33,7 +33,8 @@ public class CharacterSet {
     private static final CharacterClass _LATNU = CharacterClass.LATIN_U;
     private static final CharacterClass _LATNX = CharacterClass.LATIN_X;
     private static final CharacterClass _LATNZ = CharacterClass.LATIN_Z;
-    private static final CharacterClass _ALNUM = CharacterClass.ALPHANUMERIC;
+    private static final CharacterClass _ALPHA = CharacterClass.ALPHABETIC;
+    private static final CharacterClass _NUMER = CharacterClass.NUMERIC;
     private static final CharacterClass _OTHER = CharacterClass.OTHER;
     private static final CharacterClass _WHITE = CharacterClass.WHITESPACE;
     private static final CharacterClass _CNTRL = CharacterClass.CONTROL;
@@ -94,16 +95,16 @@ public class CharacterSet {
         _OTHER, /* 2D '-'   */
         _OTHER, /* 2E '.'   */
         _OTHER, /* 2F '/'   */
-        _ALNUM, /* 30 '0'   */
-        _ALNUM, /* 31 '1'   */
-        _ALNUM, /* 32 '2'   */
-        _ALNUM, /* 33 '3'   */
-        _ALNUM, /* 34 '4'   */
-        _ALNUM, /* 35 '5'   */
-        _ALNUM, /* 36 '6'   */
-        _ALNUM, /* 37 '7'   */
-        _ALNUM, /* 38 '8'   */
-        _ALNUM, /* 39 '9'   */
+        _NUMER, /* 30 '0'   */
+        _NUMER, /* 31 '1'   */
+        _NUMER, /* 32 '2'   */
+        _NUMER, /* 33 '3'   */
+        _NUMER, /* 34 '4'   */
+        _NUMER, /* 35 '5'   */
+        _NUMER, /* 36 '6'   */
+        _NUMER, /* 37 '7'   */
+        _NUMER, /* 38 '8'   */
+        _NUMER, /* 39 '9'   */
         _OTHER, /* 3A ':'   */
         _OTHER, /* 3B ';'   */
         _OTHER, /* 3C '<'   */
@@ -113,29 +114,29 @@ public class CharacterSet {
         _OTHER, /* 40 '@'   */
         _LATNA, /* 41 'A'   */
         _LATNB, /* 42 'B'   */
-        _ALNUM, /* 43 'C'   */
+        _ALPHA, /* 43 'C'   */
         _LATND, /* 44 'D'   */
         _LATNE, /* 45 'E'   */
-        _ALNUM, /* 46 'F'   */
-        _ALNUM, /* 47 'G'   */
-        _ALNUM, /* 48 'H'   */
+        _ALPHA, /* 46 'F'   */
+        _ALPHA, /* 47 'G'   */
+        _ALPHA, /* 48 'H'   */
         _LATNI, /* 49 'I'   */
-        _ALNUM, /* 4A 'J'   */
-        _ALNUM, /* 4B 'K'   */
-        _ALNUM, /* 4C 'L'   */
-        _ALNUM, /* 4D 'M'   */
+        _ALPHA, /* 4A 'J'   */
+        _ALPHA, /* 4B 'K'   */
+        _ALPHA, /* 4C 'L'   */
+        _ALPHA, /* 4D 'M'   */
         _LATNN, /* 4E 'N'   */
-        _ALNUM, /* 4F 'O'   */
-        _ALNUM, /* 50 'P'   */
-        _ALNUM, /* 51 'Q'   */
-        _ALNUM, /* 52 'R'   */
+        _ALPHA, /* 4F 'O'   */
+        _ALPHA, /* 50 'P'   */
+        _ALPHA, /* 51 'Q'   */
+        _ALPHA, /* 52 'R'   */
         _LATNS, /* 53 'S'   */
         _LATNT, /* 54 'T'   */
         _LATNU, /* 55 'U'   */
-        _ALNUM, /* 56 'V'   */
-        _ALNUM, /* 57 'W'   */
+        _ALPHA, /* 56 'V'   */
+        _ALPHA, /* 57 'W'   */
         _LATNX, /* 58 'X'   */
-        _ALNUM, /* 59 'Y'   */
+        _ALPHA, /* 59 'Y'   */
         _LATNZ, /* 5A 'Z'   */
         _OTHER, /* 5B '['   */
         _OTHER, /* 5C '\'   */
@@ -143,32 +144,32 @@ public class CharacterSet {
         _OTHER, /* 5E '^'   */
         _OTHER, /* 5F '_'   */
         _OTHER, /* 60 '`'   */
-        _ALNUM, /* 61 'a'   */
-        _ALNUM, /* 62 'b'   */
-        _ALNUM, /* 63 'c'   */
-        _ALNUM, /* 64 'd'   */
-        _ALNUM, /* 65 'e'   */
-        _ALNUM, /* 66 'f'   */
-        _ALNUM, /* 67 'g'   */
-        _ALNUM, /* 68 'h'   */
-        _ALNUM, /* 69 'i'   */
-        _ALNUM, /* 6A 'j'   */
-        _ALNUM, /* 6B 'k'   */
-        _ALNUM, /* 6C 'l'   */
-        _ALNUM, /* 6D 'm'   */
-        _ALNUM, /* 6E 'n'   */
-        _ALNUM, /* 6F 'o'   */
-        _ALNUM, /* 70 'p'   */
-        _ALNUM, /* 71 'q'   */
-        _ALNUM, /* 72 'r'   */
-        _ALNUM, /* 73 's'   */
-        _ALNUM, /* 74 't'   */
-        _ALNUM, /* 75 'u'   */
-        _ALNUM, /* 76 'v'   */
-        _ALNUM, /* 77 'w'   */
-        _ALNUM, /* 78 'x'   */
-        _ALNUM, /* 79 'y'   */
-        _ALNUM, /* 7A 'z'   */
+        _ALPHA, /* 61 'a'   */
+        _ALPHA, /* 62 'b'   */
+        _ALPHA, /* 63 'c'   */
+        _ALPHA, /* 64 'd'   */
+        _ALPHA, /* 65 'e'   */
+        _ALPHA, /* 66 'f'   */
+        _ALPHA, /* 67 'g'   */
+        _ALPHA, /* 68 'h'   */
+        _ALPHA, /* 69 'i'   */
+        _ALPHA, /* 6A 'j'   */
+        _ALPHA, /* 6B 'k'   */
+        _ALPHA, /* 6C 'l'   */
+        _ALPHA, /* 6D 'm'   */
+        _ALPHA, /* 6E 'n'   */
+        _ALPHA, /* 6F 'o'   */
+        _ALPHA, /* 70 'p'   */
+        _ALPHA, /* 71 'q'   */
+        _ALPHA, /* 72 'r'   */
+        _ALPHA, /* 73 's'   */
+        _ALPHA, /* 74 't'   */
+        _ALPHA, /* 75 'u'   */
+        _ALPHA, /* 76 'v'   */
+        _ALPHA, /* 77 'w'   */
+        _ALPHA, /* 78 'x'   */
+        _ALPHA, /* 79 'y'   */
+        _ALPHA, /* 7A 'z'   */
         _OTHER, /* 7B '{'   */
         _OTHER, /* 7C '|'   */
         _OTHER, /* 7D '}'   */
@@ -264,12 +265,41 @@ public class CharacterSet {
         }
     }
 
-    public static boolean isValid(int character) {
-        if (character >= prototype.length) {
-            return true;
+    /**
+     * Returns true when the character's current class is alphabetic, the class
+     * set EDIFACT calls alphabetic (<code>a</code>): letters and space. The
+     * class of each character is taken from this set, so classes reassigned with
+     * {@link #setClass(int, CharacterClass)} are honored.
+     *
+     * Non-ASCII characters that have no specific class (they fall through to
+     * {@link CharacterClass#OTHER}) are alphabetic when they are Unicode letters
+     * per {@link Character#isLetter(int)}. ASCII characters use only their class.
+     * This is a simplification pending
+     * support for the EDIFACT character repertoires: symbols, digits, combining
+     * marks and ASCII punctuation are not alphabetic.
+     *
+     * @param character the character (code point) to test
+     * @return true when the character's class is alphabetic
+     */
+    public boolean isAlphabetic(int character) {
+        CharacterClass clazz = getClass(character);
+
+        if (clazz == CharacterClass.OTHER && character > 0x7F) {
+            return Character.isLetter(character);
         }
 
-        switch (prototype[character]) {
+        return clazz.isAlphabetic();
+    }
+
+    /**
+     * Returns true when the character's current class is neither a control
+     * character nor invalid.
+     *
+     * @param character the character to test
+     * @return true when the character is valid
+     */
+    public boolean isValid(int character) {
+        switch (getClass(character)) {
         case CONTROL:
         case INVALID:
             return false;

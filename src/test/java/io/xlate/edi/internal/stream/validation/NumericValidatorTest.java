@@ -26,11 +26,11 @@ class NumericValidatorTest implements ValueSetTester {
     @BeforeEach
     void setUp() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        dialect = DialectFactory.getDialect("UNA", location);
         CharacterSet chars = new CharacterSet();
+        dialect = DialectFactory.getDialect("UNA", location, chars);
         "UNA=*.?^~UNB*UNOA=3*005435656=1*006415160=1*060515=1434*00000000000778~".chars().forEach(c -> {
             location.incrementOffset(c);
-            dialect.appendHeader(chars, (char) c);
+            dialect.appendHeader((char) c);
         });
     }
 

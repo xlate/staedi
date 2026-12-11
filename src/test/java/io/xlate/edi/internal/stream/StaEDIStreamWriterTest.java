@@ -764,6 +764,34 @@ class StaEDIStreamWriterTest {
     }
 
     @Test
+    void testWriteAlphabeticElementPadded() throws EDISchemaException, EDIStreamException {
+        EDIOutputFactory factory = EDIOutputFactory.newFactory();
+        factory.setProperty(EDIOutputFactory.FORMAT_ELEMENTS, true);
+        ByteArrayOutputStream stream = new ByteArrayOutputStream(4096);
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.setControlSchema(SchemaUtils.getControlSchema("X12", new String[] { "00501" }));
+        writer.setTransactionSchema(SchemaFactory.newFactory()
+                .createSchema(getClass().getResource("/x12/EDISchemaAlphabeticType.xml")));
+
+        writer.startInterchange();
+        writeHeader(writer);
+        writer.writeStartSegment("GS");
+        writer.writeElement("FA").writeElement("Sender").writeElement("ReceiverID");
+        writer.writeElement("20050812").writeElement("1953").writeElement("1").writeElement("X").writeElement("005010");
+        writer.writeEndSegment();
+        writer.writeStartSegment("ST");
+        writer.writeElement("850").writeElement("0001");
+        writer.writeEndSegment();
+        writer.writeStartSegment("ALP");
+        writer.writeElement("ABC");   // E3000: min 1, no padding required
+        writer.writeElement("AB");    // E3001: min 4, padded with spaces
+        writer.writeEndSegment();
+        writer.flush();
+
+        assertEquals(TEST_HEADER_X12 + "GS*FA*Sender*ReceiverID*20050812*1953*1*X*005010~ST*850*0001~ALP*ABC*AB  ~", stream.toString());
+    }
+
+    @Test
     void testWriteComponentCharArrayRange() throws EDIStreamException {
         ByteArrayOutputStream stream = new ByteArrayOutputStream(4096);
         EDIStreamWriter writer = EDIOutputFactory.newFactory().createEDIStreamWriter(stream);

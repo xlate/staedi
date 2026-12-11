@@ -372,7 +372,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     }
 
     void writeHeader(char output, boolean isPrettyPrint) throws EDIStreamException {
-        if (!isPrettyPrint && !dialect.appendHeader(characters, output)) {
+        if (!isPrettyPrint && !dialect.appendHeader(output)) {
             throw new EDIStreamException(String.format("Failed writing %s header: %s", dialect.getStandard(), dialect.getRejectionMessage()));
         }
 
@@ -444,7 +444,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         location.incrementSegmentPosition(name);
 
         if (state == State.INITIAL) {
-            dialect = DialectFactory.getDialect(name, location);
+            dialect = DialectFactory.getDialect(name, location, characters);
             setupDelimiters();
 
             if (dialect instanceof EDIFACTDialect) {
@@ -453,7 +453,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
                      * Writing the EDIFACT header when delimiters were given via properties requires that
                      * a UNA is written first.
                      */
-                    dialect = DialectFactory.getDialect(EDIFACTDialect.UNA, location);
+                    dialect = DialectFactory.getDialect(EDIFACTDialect.UNA, location, characters);
                     writeServiceAdviceString();
                     segmentValidation(name);
                     // Now write the UNB

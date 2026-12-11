@@ -20,39 +20,53 @@ public enum CharacterClass {
     /*
      * Characters are mapped into these character classes. This allows for a
      * significant reduction in the size of the state transition table.
+     *
+     * Each class is declared with a flag identifying whether its characters are
+     * alphabetic (letters and space) for the purpose of alphabetic (EDIFACT
+     * "a") element validation.
      */
-    SPACE(ClassSequence.sequence++),
-    LATIN_A(ClassSequence.sequence++),
-    LATIN_B(ClassSequence.sequence++),
-    LATIN_D(ClassSequence.sequence++),
-    LATIN_E(ClassSequence.sequence++),
-    LATIN_I(ClassSequence.sequence++),
-    LATIN_N(ClassSequence.sequence++),
-    LATIN_S(ClassSequence.sequence++),
-    LATIN_T(ClassSequence.sequence++),
-    LATIN_U(ClassSequence.sequence++),
-    LATIN_X(ClassSequence.sequence++),
-    LATIN_Z(ClassSequence.sequence++),
-    ALPHANUMERIC(ClassSequence.sequence++),
-    SEGMENT_DELIMITER(ClassSequence.sequence++),
-    ELEMENT_DELIMITER(ClassSequence.sequence++),
-    COMPONENT_DELIMITER(ClassSequence.sequence++),
-    ELEMENT_REPEATER(ClassSequence.sequence++),
-    RELEASE_CHARACTER(ClassSequence.sequence++),
+    SPACE(ClassSequence.sequence++, true),
+    LATIN_A(ClassSequence.sequence++, true),
+    LATIN_B(ClassSequence.sequence++, true),
+    LATIN_D(ClassSequence.sequence++, true),
+    LATIN_E(ClassSequence.sequence++, true),
+    LATIN_I(ClassSequence.sequence++, true),
+    LATIN_N(ClassSequence.sequence++, true),
+    LATIN_S(ClassSequence.sequence++, true),
+    LATIN_T(ClassSequence.sequence++, true),
+    LATIN_U(ClassSequence.sequence++, true),
+    LATIN_X(ClassSequence.sequence++, true),
+    LATIN_Z(ClassSequence.sequence++, true),
+    ALPHABETIC(ClassSequence.sequence++, true), /* Letters other than the Latin classes above */
+    NUMERIC(ClassSequence.sequence++, false), /* Digits 0-9 */
+    SEGMENT_DELIMITER(ClassSequence.sequence++, false),
+    ELEMENT_DELIMITER(ClassSequence.sequence++, false),
+    COMPONENT_DELIMITER(ClassSequence.sequence++, false),
+    ELEMENT_REPEATER(ClassSequence.sequence++, false),
+    RELEASE_CHARACTER(ClassSequence.sequence++, false),
 
-    WHITESPACE(ClassSequence.sequence++), /* Other white space */
-    CONTROL(ClassSequence.sequence++), /* Control Characters */
-    OTHER(ClassSequence.sequence++), /* Everything else */
-    INVALID(ClassSequence.sequence++),
-    SEGMENT_TAG_DELIMITER(ClassSequence.sequence++) /* Used for TRADACOMS only */;
+    WHITESPACE(ClassSequence.sequence++, false), /* Other white space */
+    CONTROL(ClassSequence.sequence++, false), /* Control Characters */
+    OTHER(ClassSequence.sequence++, false), /* Everything else */
+    INVALID(ClassSequence.sequence++, false),
+    SEGMENT_TAG_DELIMITER(ClassSequence.sequence++, false) /* Used for TRADACOMS only */;
 
     private static class ClassSequence {
         static int sequence = 0;
     }
 
     protected final int code;
+    private final boolean alphabetic;
 
-    private CharacterClass(int code) {
+    private CharacterClass(int code, boolean alphabetic) {
         this.code = code;
+        this.alphabetic = alphabetic;
+    }
+
+    /**
+     * @return true when characters of this class are alphabetic (letters or space)
+     */
+    public boolean isAlphabetic() {
+        return alphabetic;
     }
 }

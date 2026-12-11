@@ -30,12 +30,12 @@ class DateValidatorTest implements ValueSetTester {
     @BeforeEach
     void setUp() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        dialect = DialectFactory.getDialect("UNA", location);
-        v = new DateValidator();
         CharacterSet chars = new CharacterSet();
+        dialect = DialectFactory.getDialect("UNA", location, chars);
+        v = new DateValidator();
         "UNA=*.?^~UNB*UNOA=3*005435656=1*006415160=1*060515=1434*00000000000778~".chars().forEach(c -> {
             location.incrementOffset(c);
-            dialect.appendHeader(chars, (char) c);
+            dialect.appendHeader((char) c);
         });
     }
 
