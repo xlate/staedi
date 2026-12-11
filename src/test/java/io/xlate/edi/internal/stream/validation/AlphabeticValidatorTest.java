@@ -68,6 +68,19 @@ class AlphabeticValidatorTest {
     }
 
     @Test
+    void testNonAsciiLetterAccepted() {
+        // Unicode letters without a specific class are treated as alphabetic
+        assertTrue(validate("CAFé", 1, 10).isEmpty());
+    }
+
+    @Test
+    void testNonAsciiSymbolRejected() {
+        List<EDIStreamValidationError> errors = validate("AB©", 1, 10);
+        assertEquals(1, errors.size());
+        assertEquals(EDIStreamValidationError.INVALID_CHARACTER_DATA, errors.get(0));
+    }
+
+    @Test
     void testTooLongReported() {
         List<EDIStreamValidationError> errors = validate("ABCDE", 1, 3);
         assertEquals(1, errors.size());

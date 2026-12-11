@@ -760,4 +760,33 @@ class StaEDISchemaFactoryTest {
         EDISchemaException thrown = assertThrows(EDISchemaException.class, () -> factory.createSchema(stream));
         assertEquals(message, thrown.getOriginalMessage());
     }
+
+    @Test
+    void testAlphabeticElementTypeParsed() throws EDISchemaException {
+        SchemaFactory factory = SchemaFactory.newFactory();
+        Schema schema = factory.createSchema(getClass().getResource("/x12/EDISchemaAlphabeticType.xml"));
+
+        EDIType type = schema.getType("E3000");
+        assertTrue(type instanceof EDISimpleType, "Expected a simple type");
+        EDISimpleType simple = (EDISimpleType) type;
+        assertEquals(EDISimpleType.Base.ALPHABETIC, simple.getBase());
+        assertEquals(1, simple.getMinLength());
+        assertEquals(10, simple.getMaxLength());
+
+        EDISimpleType padded = (EDISimpleType) schema.getType("E3001");
+        assertEquals(EDISimpleType.Base.ALPHABETIC, padded.getBase());
+        assertEquals(4, padded.getMinLength());
+        assertEquals(8, padded.getMaxLength());
+    }
+
+    @Test
+    void testUnknownElementBaseRejected() {
+        SchemaFactory factory = SchemaFactory.newFactory();
+        InputStream stream = new ByteArrayInputStream((""
+                + "<schema xmlns='" + StaEDISchemaFactory.XMLNS_V4 + "'>"
+                + "  <elementType name='E9000' code='9000' base='alpha' maxLength='5' />"
+                + "</schema>").getBytes());
+
+        assertThrows(EDISchemaException.class, () -> factory.createSchema(stream));
+    }
 }

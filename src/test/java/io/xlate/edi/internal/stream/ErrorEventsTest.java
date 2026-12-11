@@ -715,6 +715,45 @@ class ErrorEventsTest {
         assertFalse(reader.hasNext(), "Unexpected errors in transaction");
     }
 
+    @Test
+    void testAlphabeticElementData() throws EDIStreamException, EDISchemaException {
+        EDIInputFactory factory = EDIInputFactory.newFactory();
+        InputStream stream = new ByteArrayInputStream((""
+                + "ISA*00*    ..    *00*    ..    *ZZ*ReceiverID     *ZZ*Sender         *050812*1953*^*00501*508121953*0*P*:~"
+                + "GS*FA*Sender*ReceiverID*20050812*1953*1*X*005010~"
+                + "ST*850*0001~"
+                + "ALP*ABC xyz*ABCD~"
+                + "ALP*AB1*ABCD~"
+                + "ALP*ABC*AB-C~"
+                + "ALP*ABC*ABCDEFGHI~"
+                + "SE*5*0001~"
+                + "GE*1*1~"
+                + "IEA*1*508121953~").getBytes());
+
+        Schema control = SchemaUtils.getControlSchema("X12", new String[] { "00501" });
+        Schema transaction = SchemaFactory.newFactory().createSchema(getClass().getResource("/x12/EDISchemaAlphabeticType.xml"));
+        EDIStreamReader reader = factory.createEDIStreamReader(stream, control);
+
+        prescan: while (reader.hasNext()) {
+            if (reader.next() == EDIStreamEvent.START_TRANSACTION) {
+                reader.setTransactionSchema(transaction);
+                break prescan;
+            }
+        }
+
+        reader = factory.createFilteredReader(reader, errorFilter);
+
+        // "ABC xyz" and "ABCD" are valid; no events expected for ALP segment 4
+        // ALP*AB1*ABCD: digit is not alphabetic
+        assertNextEvent(reader, EDIStreamValidationError.INVALID_CHARACTER_DATA, "ALP", 5, 1, "AB1");
+
+        // ALP*ABC*AB-C: hyphen is not alphabetic
+        assertNextEvent(reader, EDIStreamValidationError.INVALID_CHARACTER_DATA, "ALP", 6, 2, "AB-C");
+
+        // ALP*ABC*ABCDEFGHI: nine characters exceeds the maximum of eight
+        assertNextEvent(reader, EDIStreamValidationError.DATA_ELEMENT_TOO_LONG, "ALP", 7, 2, "ABCDEFGHI");
+    }
+
     void assertNextEvent(EDIStreamReader reader,
                          EDIStreamValidationError error,
                          String segTag,

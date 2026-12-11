@@ -271,11 +271,24 @@ public class CharacterSet {
      * class of each character is taken from this set, so classes reassigned with
      * {@link #setClass(int, CharacterClass)} are honored.
      *
-     * @param character the character to test
+     * Non-ASCII characters that have no specific class (they fall through to
+     * {@link CharacterClass#OTHER}) are alphabetic when they are Unicode letters
+     * per {@link Character#isLetter(int)}. ASCII characters use only their class.
+     * This is a simplification pending
+     * support for the EDIFACT character repertoires: symbols, digits, combining
+     * marks and ASCII punctuation are not alphabetic.
+     *
+     * @param character the character (code point) to test
      * @return true when the character's class is alphabetic
      */
     public boolean isAlphabetic(int character) {
-        return getClass(character).isAlphabetic();
+        CharacterClass clazz = getClass(character);
+
+        if (clazz == CharacterClass.OTHER && character > 0x7F) {
+            return Character.isLetter(character);
+        }
+
+        return clazz.isAlphabetic();
     }
 
     /**
