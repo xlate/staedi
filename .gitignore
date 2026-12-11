@@ -26,5 +26,8 @@ hs_err_pid*
 /.factorypath
 /.settings/
 
+Visual Studio Code
+/.vscode/
+
 # Development container settings
 /.devcontainer/
