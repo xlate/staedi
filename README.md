@@ -1,6 +1,6 @@
 # StAEDI - Streaming API for EDI
 
-![Build](https://github.com/xlate/staedi/actions/workflows/build.yml/badge.svg?branch=master) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=xlate_staedi&metric=coverage)](https://sonarcloud.io/summary/new_code?id=xlate_staedi) [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=xlate_staedi&metric=alert_status)](https://sonarcloud.io/dashboard?id=xlate_staedi) [![Join the chat at https://gitter.im/xlate/staedi](https://badges.gitter.im/xlate/staedi.svg)](https://gitter.im/xlate/staedi?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge) [![Maven Central](https://img.shields.io/maven-central/v/io.xlate/staedi)](https://search.maven.org/artifact/io.xlate/staedi) [![javadoc](https://javadoc.io/badge2/io.xlate/staedi/javadoc.svg)](https://javadoc.io/doc/io.xlate/staedi)
+![Build](https://github.com/xlate/staedi/actions/workflows/build.yml/badge.svg?branch=master) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=xlate_staedi&metric=coverage)](https://sonarcloud.io/summary/new_code?id=xlate_staedi) [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=xlate_staedi&metric=alert_status)](https://sonarcloud.io/dashboard?id=xlate_staedi) [![Join the chat at https://gitter.im/xlate/staedi](https://badges.gitter.im/xlate/staedi.svg)](https://gitter.im/xlate/staedi?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge) [![Maven Central](https://img.shields.io/maven-central/v/io.xlate/staedi)](https://central.sonatype.com/artifact/io.xlate/staedi) [![javadoc](https://javadoc.io/badge2/io.xlate/staedi/javadoc.svg)](https://javadoc.io/doc/io.xlate/staedi)
 
 StAEDI is a streaming API for reading, writing, and validating EDI in Java. It follows the conventions of StAX, the streaming XML API in the Java standard library: a pull-based reader that emits events as it moves through the document, and a writer that emits segments and elements as you call it.
 
@@ -38,7 +38,7 @@ The library is also a JPMS module named `io.xlate.staedi`.
 </dependency>
 ```
 
-Check the [Maven Central badge](https://search.maven.org/artifact/io.xlate/staedi) for the latest version.
+Check the [Maven Central badge](https://central.sonatype.com/artifact/io.xlate/staedi) for the latest version.
 
 ## Supported Standards and Versions
 
