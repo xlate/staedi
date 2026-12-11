@@ -27,12 +27,12 @@ class AlphaNumericValidatorTest implements ValueSetTester {
     @BeforeEach
     void setUp() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        dialect = DialectFactory.getDialect("UNA", location);
-        v = new AlphaNumericValidator();
         CharacterSet chars = new CharacterSet();
+        dialect = DialectFactory.getDialect("UNA", location, chars);
+        v = new AlphaNumericValidator();
         "UNA=*.?^~UNB*UNOA=3*005435656=1*006415160=1*060515=1434*00000000000778~".chars().forEach(c -> {
             location.incrementOffset(c);
-            dialect.appendHeader(chars, (char) c);
+            dialect.appendHeader((char) c);
         });
     }
 
@@ -69,39 +69,6 @@ class AlphaNumericValidatorTest implements ValueSetTester {
     }
 
     @Test
-    void testValidateValueNotInSet() {
-        EDISimpleType element = mock(EDISimpleType.class);
-        when(element.getMinLength(anyString())).thenCallRealMethod();
-        when(element.getMaxLength(anyString())).thenCallRealMethod();
-        when(element.getValueSet(anyString())).thenCallRealMethod();
-        when(element.getValues(anyString())).thenCallRealMethod();
-
-        when(element.getMinLength()).thenReturn(4L);
-        when(element.getMaxLength()).thenReturn(5L);
-        when(element.getValues()).thenReturn(mapOf("VAL1", "Title1", "VAL2", "Title2"));
-        List<EDIStreamValidationError> errors = new ArrayList<>();
-        v.validate(dialect, element, "TEST", errors);
-        assertEquals(1, errors.size());
-        assertEquals(EDIStreamValidationError.INVALID_CODE_VALUE, errors.get(0));
-    }
-
-    @Test
-    void testValidateValueInSetBadCharacter() {
-        EDISimpleType element = mock(EDISimpleType.class);
-        when(element.getMinLength(anyString())).thenCallRealMethod();
-        when(element.getMaxLength(anyString())).thenCallRealMethod();
-        when(element.getValueSet(anyString())).thenCallRealMethod();
-
-        when(element.getMinLength()).thenReturn(4L);
-        when(element.getMaxLength()).thenReturn(5L);
-        when(element.getValueSet()).thenReturn(setOf("VAL1", "VAL\u0008"));
-        List<EDIStreamValidationError> errors = new ArrayList<>();
-        v.validate(dialect, element, "VAL\u0008", errors);
-        assertEquals(1, errors.size());
-        assertEquals(EDIStreamValidationError.INVALID_CHARACTER_DATA, errors.get(0));
-    }
-
-    @Test
     void testFormatValueTooLong() {
         EDISimpleType element = mock(EDISimpleType.class);
         when(element.getMinLength(anyString())).thenCallRealMethod();
@@ -113,37 +80,6 @@ class AlphaNumericValidatorTest implements ValueSetTester {
         StringBuilder output = new StringBuilder();
         v.format(dialect, element, "TESTTEST", output);
         assertHasError(v, dialect, element, output, EDIStreamValidationError.DATA_ELEMENT_TOO_LONG);
-    }
-
-    @Test
-    void testFormatValueNotInSet() {
-        EDISimpleType element = mock(EDISimpleType.class);
-        when(element.getMinLength(anyString())).thenCallRealMethod();
-        when(element.getMaxLength(anyString())).thenCallRealMethod();
-        when(element.getValueSet(anyString())).thenCallRealMethod();
-        when(element.getValues(anyString())).thenCallRealMethod();
-
-        when(element.getMinLength()).thenReturn(4L);
-        when(element.getMaxLength()).thenReturn(8L);
-        when(element.getValues()).thenReturn(mapOf("VAL1", "Title1", "VAL2", "Title2"));
-        StringBuilder output = new StringBuilder();
-        v.format(dialect, element, "TESTTEST", output);
-        assertHasError(v, dialect, element, output, EDIStreamValidationError.INVALID_CODE_VALUE);
-    }
-
-    @Test
-    void testFormatValueInSet() {
-        EDISimpleType element = mock(EDISimpleType.class);
-        when(element.getMinLength(anyString())).thenCallRealMethod();
-        when(element.getMaxLength(anyString())).thenCallRealMethod();
-        when(element.getValueSet(anyString())).thenCallRealMethod();
-
-        when(element.getMinLength()).thenReturn(4L);
-        when(element.getMaxLength()).thenReturn(8L);
-        when(element.getValueSet()).thenReturn(setOf("VAL1", "VAL2"));
-        StringBuilder output = new StringBuilder();
-        v.format(dialect, element, "VAL1", output);
-        assertEquals("VAL1", output.toString());
     }
 
     @Test

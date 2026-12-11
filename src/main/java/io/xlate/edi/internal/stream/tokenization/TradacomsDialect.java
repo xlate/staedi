@@ -37,8 +37,8 @@ public class TradacomsDialect extends Dialect {
 
     private static final int TX_VERSION = 0;
 
-    TradacomsDialect() {
-        super(State.DialectCode.TRADACOMS, new String[1]);
+    TradacomsDialect(CharacterSet characters) {
+        super(State.DialectCode.TRADACOMS, new String[1], characters);
         componentDelimiter = DFLT_COMPONENT_ELEMENT_SEPARATOR;
         elementDelimiter = DFLT_DATA_ELEMENT_SEPARATOR;
         releaseIndicator = DFLT_RELEASE_CHARACTER;
@@ -54,7 +54,7 @@ public class TradacomsDialect extends Dialect {
         return STX;
     }
 
-    boolean initialize(CharacterSet characters) {
+    boolean initialize() {
         String[] parsedVersion = parseVersion();
 
         if (parsedVersion.length > 1) {
@@ -91,7 +91,7 @@ public class TradacomsDialect extends Dialect {
     }
 
     @Override
-    public boolean appendHeader(CharacterSet characters, char value) {
+    public boolean appendHeader(char value) {
         boolean proceed = true;
 
         switch (++index) {
@@ -121,15 +121,15 @@ public class TradacomsDialect extends Dialect {
             index--;
         } else {
             header.append(value);
-            proceed = processInterchangeHeader(characters, value);
+            proceed = processInterchangeHeader(value);
         }
 
         return proceed;
     }
 
-    boolean processInterchangeHeader(CharacterSet characters, char value) {
+    boolean processInterchangeHeader(char value) {
         if (segmentDelimiter == value) {
-            initialize(characters);
+            initialize();
             return isConfirmed();
         }
 

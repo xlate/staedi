@@ -19,16 +19,16 @@ class DecimalValidatorTest {
     @BeforeEach
     void setUp() throws EDIException {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
-        dialectEdifact = DialectFactory.getDialect("UNA", location);
         CharacterSet charsEdifact = new CharacterSet();
+        dialectEdifact = DialectFactory.getDialect("UNA", location, charsEdifact);
         "UNA=*,?^~UNB*UNOA=3*005435656=1*006415160=1*060515=1434*00000000000778~".chars().forEach(c -> {
             location.incrementOffset(c);
-            dialectEdifact.appendHeader(charsEdifact, (char) c);
+            dialectEdifact.appendHeader((char) c);
         });
 
-        dialectX12 = DialectFactory.getDialect("ISA", null);
         CharacterSet charsX12 = new CharacterSet();
-        "ISA*00*          *00*          *ZZ*ReceiverID     *ZZ*Sender         *050812*1953*^*00501*508121953*0*P*:~".chars().forEach(c -> dialectX12.appendHeader(charsX12, (char) c));
+        dialectX12 = DialectFactory.getDialect("ISA", null, charsX12);
+        "ISA*00*          *00*          *ZZ*ReceiverID     *ZZ*Sender         *050812*1953*^*00501*508121953*0*P*:~".chars().forEach(c -> dialectX12.appendHeader((char) c));
 
     }
 

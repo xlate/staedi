@@ -48,8 +48,8 @@ public class EDIFACTDialect extends Dialect {
     private static final int TX_RELEASE = 2;
     private static final int TX_ASSIGNED_CODE = 3;
 
-    EDIFACTDialect(String headerTag, StaEDIStreamLocation location) {
-        super(State.DialectCode.EDIFACT, new String[4]);
+    EDIFACTDialect(String headerTag, StaEDIStreamLocation location, CharacterSet characters) {
+        super(State.DialectCode.EDIFACT, new String[4], characters);
         componentDelimiter = DFLT_COMPONENT_ELEMENT_SEPARATOR;
         elementDelimiter = DFLT_DATA_ELEMENT_SEPARATOR;
         decimalMark = DFLT_DECIMAL_MARK;
@@ -76,7 +76,7 @@ public class EDIFACTDialect extends Dialect {
         return super.isDecimalMark(value);
     }
 
-    boolean initialize(CharacterSet characters) {
+    boolean initialize() {
         String[] parsedVersion = parseVersion();
 
         if (parsedVersion.length > 1) {
@@ -176,7 +176,7 @@ public class EDIFACTDialect extends Dialect {
     }
 
     @Override
-    public boolean appendHeader(CharacterSet characters, char value) {
+    public boolean appendHeader(char value) {
         boolean proceed = true;
 
         if (++index == 0) {
@@ -188,17 +188,17 @@ public class EDIFACTDialect extends Dialect {
                 index--;
             } else {
                 header.append(value);
-                proceed = processInterchangeHeader(characters, value);
+                proceed = processInterchangeHeader(value);
             }
         } else {
             header.append(value);
-            proceed = processServiceStringAdvice(characters, value);
+            proceed = processServiceStringAdvice(value);
         }
 
         return proceed;
     }
 
-    boolean processInterchangeHeader(CharacterSet characters, char value) {
+    boolean processInterchangeHeader(char value) {
         if (index == 0) {
             characters.setClass(componentDelimiter, CharacterClass.COMPONENT_DELIMITER);
         } else if (index == 3) {
@@ -208,31 +208,31 @@ public class EDIFACTDialect extends Dialect {
              */
             characters.setClass(elementDelimiter, CharacterClass.ELEMENT_DELIMITER);
         } else if (segmentDelimiter == value) {
-            initialize(characters);
+            initialize();
             return isConfirmed();
         }
 
         return true;
     }
 
-    boolean processServiceStringAdvice(CharacterSet characters, char value) {
+    boolean processServiceStringAdvice(char value) {
         boolean proceed = true;
 
         switch (index) {
         case 3:
             componentDelimiter = value;
-            setCharacterClass(characters, CharacterClass.COMPONENT_DELIMITER, value, true);
+            setCharacterClass(CharacterClass.COMPONENT_DELIMITER, value, true);
             break;
         case 4:
             elementDelimiter = value;
-            setCharacterClass(characters, CharacterClass.ELEMENT_DELIMITER, value, true);
+            setCharacterClass(CharacterClass.ELEMENT_DELIMITER, value, true);
             break;
         case 5:
             decimalMark = value;
             break;
         case 6:
             releaseIndicator = value;
-            setCharacterClass(characters, CharacterClass.RELEASE_CHARACTER, value, false);
+            setCharacterClass(CharacterClass.RELEASE_CHARACTER, value, false);
             break;
         case 7:
             elementRepeater = value;
@@ -240,7 +240,7 @@ public class EDIFACTDialect extends Dialect {
             break;
         case 8:
             segmentDelimiter = value;
-            setCharacterClass(characters, CharacterClass.SEGMENT_DELIMITER, value, true);
+            setCharacterClass(CharacterClass.SEGMENT_DELIMITER, value, true);
             serviceAdviceLocation = location.copy();
             serviceAdviceLocation.incrementSegmentPosition(UNA);
             break;
@@ -253,7 +253,7 @@ public class EDIFACTDialect extends Dialect {
                 header.deleteCharAt(index--);
             } else if (isIndexBeyondUNBFirstElement()) {
                 if (value == elementDelimiter || value == segmentDelimiter) {
-                    initialize(characters);
+                    initialize();
                     proceed = isConfirmed();
                 }
             } else if (value == 'B') {
@@ -284,7 +284,7 @@ public class EDIFACTDialect extends Dialect {
         return unbStart < 0 && (value == elementDelimiter || value == segmentDelimiter);
     }
 
-    void setCharacterClass(CharacterSet characters, CharacterClass charClass, char value, boolean allowSpace) {
+    void setCharacterClass(CharacterClass charClass, char value, boolean allowSpace) {
         if (value != ' ' || allowSpace) {
             characters.setClass(value, charClass);
         }

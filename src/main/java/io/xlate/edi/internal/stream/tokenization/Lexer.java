@@ -234,17 +234,17 @@ public class Lexer {
             eventsReady = dialectConfirmed(State.TAG_SEARCH);
             break;
         case HEADER_SEGMENT_BEGIN:
-            dialect.appendHeader(characters, (char) input);
+            dialect.appendHeader((char) input);
             openSegment();
             eventsReady = dialectConfirmed(State.ELEMENT_END);
             break;
         case HEADER_ELEMENT_END:
-            dialect.appendHeader(characters, (char) input);
+            dialect.appendHeader((char) input);
             handleElement();
             eventsReady = dialectConfirmed(State.ELEMENT_END);
             break;
         case HEADER_COMPONENT_END:
-            dialect.appendHeader(characters, (char) input);
+            dialect.appendHeader((char) input);
             handleComponent();
             eventsReady = dialectConfirmed(State.COMPONENT_END);
             break;
@@ -352,7 +352,7 @@ public class Lexer {
 
     void handleStateHeaderTag(int input) {
         buffer.put((char) input);
-        dialect.appendHeader(characters, (char) input);
+        dialect.appendHeader((char) input);
     }
 
     void handleStateElementDataBinary() {
@@ -369,16 +369,16 @@ public class Lexer {
         buffer.put((char) input);
         final char[] header = buffer.array();
         final int length = buffer.position();
-        dialect = DialectFactory.getDialect(header, 0, length, location);
+        dialect = DialectFactory.getDialect(header, 0, length, location, characters);
         for (int i = 0; i < length; i++) {
-            dialect.appendHeader(characters, header[i]);
+            dialect.appendHeader(header[i]);
         }
         openInterchange();
         openSegment();
     }
 
     void handleStateHeaderData(char input) throws EDIException {
-        dialect.appendHeader(characters, input);
+        dialect.appendHeader(input);
 
         switch (characters.getClass(input)) {
         case SEGMENT_DELIMITER:

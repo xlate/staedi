@@ -22,6 +22,7 @@ public abstract class Dialect {
 
     protected final String[] transactionVersion;
     protected final int dialectStateCode;
+    protected final CharacterSet characters;
 
     protected char segmentDelimiter;
     protected char segmentTagTerminator = '\0';
@@ -37,9 +38,18 @@ public abstract class Dialect {
     protected String transactionType;
     protected String transactionVersionString;
 
-    protected Dialect(int dialectStateCode, String[] initialTransactionVersion) {
+    protected Dialect(int dialectStateCode, String[] initialTransactionVersion, CharacterSet characters) {
         this.dialectStateCode = dialectStateCode;
         this.transactionVersion = initialTransactionVersion;
+        this.characters = characters;
+    }
+
+    /**
+     * @return the character set in use by the stream this dialect was created for; delimiter
+     *         classes are assigned to it as the header is processed
+     */
+    public CharacterSet getCharacters() {
+        return characters;
     }
 
     public static String getStandard(Dialect dialect) {
@@ -124,7 +134,7 @@ public abstract class Dialect {
 
     public abstract String getHeaderTag();
 
-    public abstract boolean appendHeader(CharacterSet characters, char value);
+    public abstract boolean appendHeader(char value);
 
     /**
      * Notify the dialect of element data and its location in the stream. Does

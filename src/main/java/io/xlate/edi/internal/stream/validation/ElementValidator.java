@@ -29,8 +29,9 @@ abstract class ElementValidator {
         static final Map<EDISimpleType.Base, ElementValidator> instances = new EnumMap<>(EDISimpleType.Base.class);
 
         static {
-            instances.put(EDISimpleType.Base.IDENTIFIER, new AlphaNumericValidator());
+            instances.put(EDISimpleType.Base.IDENTIFIER, new IdentifierValidator());
             instances.put(EDISimpleType.Base.STRING, new AlphaNumericValidator());
+            instances.put(EDISimpleType.Base.ALPHABETIC, new AlphabeticValidator());
             instances.put(EDISimpleType.Base.NUMERIC, new NumericValidator());
             instances.put(EDISimpleType.Base.DECIMAL, new DecimalValidator());
             instances.put(EDISimpleType.Base.DATE, new DateValidator());

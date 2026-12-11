@@ -41,12 +41,12 @@ public interface DialectFactory {
         }
     }
 
-    public static Dialect getDialect(char[] buffer, int start, int length, StaEDIStreamLocation location) throws EDIException {
+    public static Dialect getDialect(char[] buffer, int start, int length, StaEDIStreamLocation location, CharacterSet characters) throws EDIException {
         String tag = new String(buffer, start, length);
-        return getDialect(tag, location);
+        return getDialect(tag, location, characters);
     }
 
-    public static Dialect getDialect(String tag, StaEDIStreamLocation location) throws EDIException {
+    public static Dialect getDialect(String tag, StaEDIStreamLocation location, CharacterSet characters) throws EDIException {
         DialectTag type = DialectTag.fromValue(tag);
 
         if (type != null) {
@@ -54,13 +54,13 @@ public interface DialectFactory {
 
             switch (type) {
             case X12:
-                dialect = new X12Dialect();
+                dialect = new X12Dialect(characters);
                 break;
             case TRADACOMS:
-                dialect = new TradacomsDialect();
+                dialect = new TradacomsDialect(characters);
                 break;
             default:
-                dialect = new EDIFACTDialect(tag, location);
+                dialect = new EDIFACTDialect(tag, location, characters);
                 break;
             }
 

@@ -1,6 +1,7 @@
 package io.xlate.edi.internal.stream.tokenization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,7 +12,7 @@ class CharacterSetTest {
     @Test
     void testGetClassAscii() {
         CharacterSet target = new CharacterSet();
-        assertEquals(CharacterClass.ALPHANUMERIC, target.getClass('Y'));
+        assertEquals(CharacterClass.ALPHABETIC, target.getClass('Y'));
     }
 
     @Test
@@ -56,11 +57,38 @@ class CharacterSetTest {
 
     @Test
     void testIsValidAscii() {
-        assertTrue(CharacterSet.isValid('A'));
+        assertTrue(new CharacterSet().isValid('A'));
     }
 
     @Test
     void testIsValidUTF8() {
-        assertTrue(CharacterSet.isValid('ü'));
+        assertTrue(new CharacterSet().isValid('ü'));
+    }
+
+    @Test
+    void testIsAlphabetic() {
+        CharacterSet target = new CharacterSet();
+        for (char c : "AZaz ".toCharArray()) {
+            assertTrue(target.isAlphabetic(c), "Expected alphabetic: " + c);
+        }
+        for (char c : "09-+.\u0001\u00fc".toCharArray()) {
+            assertFalse(target.isAlphabetic(c), "Expected not alphabetic: " + c);
+        }
+    }
+
+    @Test
+    void testDigitsHaveNumericClass() {
+        CharacterSet target = new CharacterSet();
+        for (char c : "0123456789".toCharArray()) {
+            assertEquals(CharacterClass.NUMERIC, target.getClass(c));
+        }
+    }
+
+    @Test
+    void testIsAlphabeticHonorsReassignedClass() {
+        CharacterSet target = new CharacterSet();
+        assertTrue(target.isAlphabetic('Y'));
+        target.setClass('Y', CharacterClass.OTHER);
+        assertFalse(target.isAlphabetic('Y'));
     }
 }

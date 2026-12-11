@@ -26,37 +26,37 @@ class X12DialectTest {
 
     @Test
     void testX12Dialect() throws EDIException {
-        Dialect x12 = DialectFactory.getDialect("ISA".toCharArray(), 0, 3, null);
+        Dialect x12 = DialectFactory.getDialect("ISA".toCharArray(), 0, 3, null, new CharacterSet());
         assertTrue(x12 instanceof X12Dialect, "Incorrect type");
     }
 
     @Test
     void testGetEnvelopeTag() throws EDIException {
-        Dialect x12 = DialectFactory.getDialect("ISA".toCharArray(), 0, 3, null);
+        Dialect x12 = DialectFactory.getDialect("ISA".toCharArray(), 0, 3, null, new CharacterSet());
         assertEquals("ISA", x12.getHeaderTag(), "Incorrect header tag");
     }
 
     @Test
     void testInitializeTrue() throws EDIException {
-        X12Dialect x12 = (X12Dialect) DialectFactory.getDialect("ISA".toCharArray(), 0, 3, null);
+        X12Dialect x12 = (X12Dialect) DialectFactory.getDialect("ISA".toCharArray(), 0, 3, null, new CharacterSet());
         x12.header = "ISA*00*          *00*          *ZZ*ReceiverID     *ZZ*Sender         *050812*1953*^*00501*508121953*0*P*:~".toCharArray();
-        assertTrue(x12.initialize(new CharacterSet()));
+        assertTrue(x12.initialize());
     }
 
     @Test
     void testInitializeRejected() throws EDIException {
-        X12Dialect x12 = (X12Dialect) DialectFactory.getDialect("ISA".toCharArray(), 0, 3, null);
+        X12Dialect x12 = (X12Dialect) DialectFactory.getDialect("ISA".toCharArray(), 0, 3, null, new CharacterSet());
         x12.header = "ISA*00*    *     *00*          *ZZ*ReceiverID     *ZZ*Sender         *050812*1953*^*00501*508121953*0*P*:~".toCharArray();
-        assertFalse(x12.initialize(new CharacterSet()));
+        assertFalse(x12.initialize());
         assertTrue(x12.isRejected());
         assertEquals("Unexpected element delimiter value '*' in X12 header position 12", x12.getRejectionMessage());
     }
 
     @Test
     void testGetVersion() throws EDIException {
-        X12Dialect x12 = (X12Dialect) DialectFactory.getDialect("ISA".toCharArray(), 0, 3, null);
+        X12Dialect x12 = (X12Dialect) DialectFactory.getDialect("ISA".toCharArray(), 0, 3, null, new CharacterSet());
         x12.header = "ISA*00*          *00*          *ZZ*ReceiverID     *ZZ*Sender         *050812*1953*^*00501*508121953*0*P*:~".toCharArray();
-        x12.initialize(new CharacterSet());
+        x12.initialize();
         assertArrayEquals(new String[] { "00501" }, x12.getVersion(), "Invalid version");
     }
 
