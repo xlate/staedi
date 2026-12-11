@@ -25,3 +25,6 @@ hs_err_pid*
 /.classpath
 /.factorypath
 /.settings/
+
+# Development container settings
+/.devcontainer/
