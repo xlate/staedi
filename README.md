@@ -34,7 +34,7 @@ The library is also a JPMS module named `io.xlate.staedi`.
 <dependency>
   <groupId>io.xlate</groupId>
   <artifactId>staedi</artifactId>
-  <version>1.27.1</version>
+  <version>1.27.2</version>
 </dependency>
 ```
 
