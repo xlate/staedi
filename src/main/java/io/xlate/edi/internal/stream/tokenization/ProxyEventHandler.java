@@ -228,6 +228,7 @@ public class ProxyEventHandler implements EventHandler {
 
         if (validator != null) {
             validator.validateLoopSyntax(this);
+            validator.reportPendingUsage(this);
             validator.reset();
         }
 

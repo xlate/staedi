@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+
+<schema xmlns="http://xlate.io/EDISchema/v4">
+
+    <transaction>
+        <sequence>
+            <segment type="SE1"/>
+            <loop code="LOOP">
+                <sequence>
+                    <segment type="SE2" minOccurs="1"/>
+                    <segment type="SE3" minOccurs="1"/>
+                    <segment type="SE4"/>
+                    <segment type="SE5"/>
+                </sequence>
+            </loop>
+        </sequence>
+    </transaction>
+
+    <elementType name="DE0000" base="string" maxLength="35" />
+
+    <!-- ==================================== Segment types ===================================== -->
+
+    <segmentType name="SE1">
+        <sequence>
+            <element type="DE0000" minOccurs="0" />
+        </sequence>
+    </segmentType>
+    <segmentType name="SE2">
+        <sequence>
+            <element type="DE0000" minOccurs="0" />
+        </sequence>
+    </segmentType>
+    <segmentType name="SE3">
+        <sequence>
+            <element type="DE0000" minOccurs="0" />
+        </sequence>
+    </segmentType>
+    <segmentType name="SE4">
+        <sequence>
+            <element type="DE0000" minOccurs="0" />
+        </sequence>
+    </segmentType>
+    <segmentType name="SE5">
+        <sequence>
+            <element type="DE0000" minOccurs="0" />
+        </sequence>
+    </segmentType>
+</schema>
