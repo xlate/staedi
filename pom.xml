@@ -55,6 +55,7 @@
 
     <version.junit-jupiter>6.1.3</version.junit-jupiter>
     <version.hamcrest>3.0</version.hamcrest>
+    <version.jmh>1.37</version.jmh>
     <version.xmlunit>2.14.0</version.xmlunit>
     <version.mockito-core>5.25.0</version.mockito-core>
     <version.jsonassert>1.5.3</version.jsonassert>
@@ -92,6 +93,15 @@
           <version>3.16.0</version>
           <configuration>
             <showDeprecation>true</showDeprecation>
+            <!-- JMH generates benchmark harness code at test-compile time. Recent
+                 JDKs no longer discover processors on the classpath, so name it. -->
+            <annotationProcessorPaths>
+              <path>
+                <groupId>org.openjdk.jmh</groupId>
+                <artifactId>jmh-generator-annprocess</artifactId>
+                <version>${version.jmh}</version>
+              </path>
+            </annotationProcessorPaths>
           </configuration>
         </plugin>
         <plugin>
@@ -385,6 +395,12 @@
     <dependency>
       <groupId>org.glassfish.jaxb</groupId>
       <artifactId>jaxb-runtime</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openjdk.jmh</groupId>
+      <artifactId>jmh-core</artifactId>
+      <version>${version.jmh}</version>
       <scope>test</scope>
     </dependency>
   </dependencies>

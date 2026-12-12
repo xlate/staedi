@@ -1,0 +1,177 @@
+name: Benchmark
+
+# Draft: compares the reader's throughput on a pull request's base and head.
+# Report-only for now: it comments on the PR and never fails the check.
+
+on:
+  pull_request:
+    paths:
+      - 'src/main/**'
+      - 'pom.xml'
+      - 'src/test/java/io/xlate/edi/test/ReaderJmhBenchmark.java'
+      - '.github/workflows/benchmark.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout pull request head
+        uses: actions/checkout@v7
+        with:
+          path: head
+
+      - name: Checkout pull request base
+        uses: actions/checkout@v7
+        with:
+          path: base
+          ref: ${{ github.event.pull_request.base.sha }}
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: 21
+          mvn-repositories: |
+            gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
+          mvn-plugin-repositories: |
+            gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
+          mvn-repositories-prioritize-central: false
+
+      - name: Setup Maven Cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: m2-repository-${{ hashFiles('head/pom.xml') }}
+
+      # The base is measured with the head's pom and benchmark harness, so only
+      # the production code differs between the two builds.
+      - name: Prepare base with the head's harness
+        run: |
+          cp head/pom.xml base/pom.xml
+          mkdir -p base/src/test/java/io/xlate/edi/test
+          cp head/src/test/java/io/xlate/edi/test/ReaderJmhBenchmark.java base/src/test/java/io/xlate/edi/test/
+          cp -rT head/src/test/resources base/src/test/resources
+
+      - name: Build base and head
+        run: |
+          for d in base head; do
+            (cd "$d" && mvn -B -q test-compile dependency:build-classpath \
+              -Dmdep.outputFile=cp.txt -Dmdep.includeScope=test)
+          done
+
+      # Alternate base and head so drift on the runner affects both equally.
+      - name: Run benchmarks
+        run: |
+          printf '.level=WARNING\njava.util.logging.ConsoleHandler.level=WARNING\n' > "$RUNNER_TEMP/quiet.properties"
+          mkdir -p results
+          for round in 1 2 3; do
+            for v in base head; do
+              (cd "$v" && java \
+                -cp "target/classes:target/test-classes:$(cat cp.txt)" \
+                org.openjdk.jmh.Main ReaderJmhBenchmark \
+                -f 1 -wi 3 -w 2s -i 5 -r 2s \
+                -jvmArgs "-Djava.util.logging.config.file=$RUNNER_TEMP/quiet.properties" \
+                -rf json -rff "../results/$v-$round.json")
+            done
+          done
+
+      - name: Compare
+        env:
+          BASE_LABEL: ${{ github.base_ref }}
+          HEAD_LABEL: PR ${{ github.event.pull_request.number }}
+        run: |
+          python3 - <<'EOF'
+          import glob, json, math, os
+
+          THRESHOLD = 0.90  # head below 90% of base is flagged
+          BASE_LABEL = os.environ["BASE_LABEL"]
+          HEAD_LABEL = os.environ["HEAD_LABEL"]
+
+          def mean(values):
+              return sum(values) / len(values)
+
+          def stdev(values):
+              m = mean(values)
+              return math.sqrt(sum((v - m) ** 2 for v in values) / (len(values) - 1))
+
+          def rounds(version):
+              scores = []
+              for path in sorted(glob.glob(f"results/{version}-*.json")):
+                  with open(path) as f:
+                      for result in json.load(f):
+                          scores.append(result["primaryMetric"]["score"])
+              return scores
+
+          base = rounds("base")
+          head = rounds("head")
+          if not base or not head:
+              raise SystemExit("No benchmark results found")
+
+          base_mean = mean(base)
+          head_mean = mean(head)
+          ratio = head_mean / base_mean
+          spread = stdev(head) / head_mean if len(head) > 1 else 0.0
+          flagged = ratio < THRESHOLD
+
+          verdict = "Possible regression" if flagged else "No regression detected"
+          lines = [
+              "<!-- staedi-benchmark -->",
+              f"## Reader throughput: {BASE_LABEL} vs {HEAD_LABEL}",
+              "",
+              "| | Mean (ops/s) | Rounds |",
+              "|---|---|---|",
+              f"| {BASE_LABEL} | {base_mean:.3f} | {len(base)} |",
+              f"| {HEAD_LABEL} | {head_mean:.3f} | {len(head)} |",
+              "",
+              f"{HEAD_LABEL} / {BASE_LABEL}: **{ratio:.3f}** (flagged below {THRESHOLD:.2f}). "
+              f"{HEAD_LABEL} run-to-run spread: {spread:.1%}.",
+              "",
+              f"**{verdict}.** This check is report-only while the threshold is being calibrated.",
+          ]
+          report = "\n".join(lines) + "\n"
+          with open("results/summary.md", "w") as f:
+              f.write(report)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(report)
+          print(report)
+          EOF
+
+      - name: Post PR comment and delete previous runs
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('results/summary.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const marker = '<!-- staedi-benchmark -->';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            // Only comments this workflow wrote: marker present and posted by a bot.
+            const previous = comments.filter(c => c.body && c.body.includes(marker) && c.user && c.user.type === 'Bot');
+            // Post the new report first so a failure here leaves the old one in place.
+            await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            for (const c of previous) {
+              await github.rest.issues.deleteComment({ owner, repo, comment_id: c.id });
+            }
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jmh-results
+          path: results/
