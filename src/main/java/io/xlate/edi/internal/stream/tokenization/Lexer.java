@@ -25,7 +25,10 @@ import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CoderResult;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.IntSupplier;
 import java.util.logging.Logger;
 
@@ -60,7 +63,11 @@ public class Lexer {
 
     private final InputStream stream;
     private final EventHandler handler;
+    private static final Set<String> ASCII_COMPATIBLE_CHARSETS = new HashSet<>(
+            Arrays.asList("UTF-8", "US-ASCII", "ISO-8859-1"));
+
     private CharsetDecoder decoder;
+    private final boolean asciiCompatible;
     private char[] readChar = new char[1];
     private CharBuffer readCharBuf = CharBuffer.wrap(readChar);
     private ByteBuffer readByteBuf = ByteBuffer.allocate(4);
@@ -83,6 +90,7 @@ public class Lexer {
 
         this.handler = handler;
         this.decoder = charset.newDecoder();
+        this.asciiCompatible = ASCII_COMPATIBLE_CHARSETS.contains(charset.name());
 
         this.location = location;
         this.characters = new CharacterSet(extraneousIgnored);
@@ -303,6 +311,18 @@ public class Lexer {
             return -1;
         }
 
+        if (asciiCompatible && next < 0x80) {
+            return next;
+        }
+
+        return decodeCharacter(next);
+    }
+
+    /**
+     * Decodes one character whose first byte is {@code next}, reading further
+     * bytes as the charset requires.
+     */
+    private int decodeCharacter(int next) throws IOException {
         boolean endOfInput = false;
         boolean complete = false;
         int position = 0;

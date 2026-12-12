@@ -24,8 +24,11 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URISyntaxException;
 import java.nio.charset.MalformedInputException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -268,6 +271,38 @@ class LexerTest {
         } while (!"interchangeEnd".equals(last));
 
         assertTrue(s > 0, "No events");
+    }
+
+    /**
+     * Covers the decoder path for a charset that is not ASCII-compatible: every
+     * byte goes through the decoder, including the ASCII ones.
+     */
+    @Test
+    void testParseTagsX12Utf16BE() throws EDIException, IOException, URISyntaxException {
+        byte[] utf8 = Files.readAllBytes(Paths.get(getClass().getResource("/x12/simple997.edi").toURI()));
+        InputStream stream = new ByteArrayInputStream(new String(utf8, StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_16BE));
+        TestLexerEventHandler eventHandler = new TestLexerEventHandler();
+        final StaEDIStreamLocation location = new StaEDIStreamLocation();
+        final Lexer lexer = new Lexer(stream, StandardCharsets.UTF_16BE, eventHandler, location, false);
+        String last;
+        int s = -1;
+
+        do {
+            lexer.parse();
+            last = (String) eventHandler.content.get("LAST");
+
+            if ("segmentBegin".equals(last)) {
+                String tag = (String) eventHandler.content.get("SEGMENT");
+
+                if (++s < ConstantsTest.simple997tags.length) {
+                    assertEquals(ConstantsTest.simple997tags[s], tag, "Unexpected segment");
+                } else {
+                    fail("Unexpected segment: " + tag);
+                }
+            }
+        } while (!"interchangeEnd".equals(last));
+
+        assertEquals(ConstantsTest.simple997tags.length - 1, s, "Unexpected number of segments");
     }
 
     @Test
