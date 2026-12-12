@@ -30,6 +30,7 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.IntSupplier;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import io.xlate.edi.internal.stream.CharArraySequence;
@@ -72,6 +73,15 @@ public class Lexer {
     private CharBuffer readCharBuf = CharBuffer.wrap(readChar);
     private ByteBuffer readByteBuf = ByteBuffer.allocate(4);
     private CharArraySequence elementHolder = new CharArraySequence();
+
+    private final Notifier binaryElementTask = this::binaryElement;
+    private final Notifier interchangeStartTask = this::interchangeStart;
+    private final Notifier interchangeEndTask = this::interchangeEnd;
+    private final Notifier segmentStartTask = this::segmentStart;
+    private final Notifier segmentEndTask = this::segmentEnd;
+    private final Notifier compositeStartTask = this::compositeStart;
+    private final Notifier elementTask = this::element;
+    private final Notifier compositeEndTask = this::compositeEnd;
 
     private final StaEDIStreamLocation location;
     private final CharacterSet characters;
@@ -125,7 +135,7 @@ public class Lexer {
             }
         };
 
-        enqueue(this::binaryElement, 0);
+        enqueue(binaryElementTask, 0);
         state = State.ELEMENT_DATA_BINARY;
     }
 
@@ -186,7 +196,9 @@ public class Lexer {
         previousInput = input;
 
         state = State.transition(state, dialect, clazz);
-        LOGGER.finer(() -> String.format("%s + (%s, '%s', %s) -> %s", previous, Dialect.getStandard(dialect), (char) input, clazz, state));
+        if (LOGGER.isLoggable(Level.FINER)) {
+            LOGGER.finer(() -> String.format("%s + (%s, '%s', %s) -> %s", previous, Dialect.getStandard(dialect), (char) input, clazz, state));
+        }
 
         switch (state) {
         case INITIAL:
@@ -510,30 +522,30 @@ public class Lexer {
 
     private void openInterchange() {
         modes.push(Mode.INTERCHANGE);
-        enqueue(this::interchangeStart, 0);
+        enqueue(interchangeStartTask, 0);
     }
 
     private void closeInterchange() throws EDIException {
         closeSegment();
         popMode(Mode.INTERCHANGE);
-        enqueue(this::interchangeEnd, 0);
+        enqueue(interchangeEndTask, 0);
     }
 
     private void openSegment() {
         modes.push(Mode.SEGMENT);
-        enqueue(this::segmentStart, buffer.position());
+        enqueue(segmentStartTask, buffer.position());
     }
 
     private void closeSegment() throws EDIException {
         handleElement();
         popMode(Mode.SEGMENT);
-        enqueue(this::segmentEnd, 0);
+        enqueue(segmentEndTask, 0);
     }
 
     private void emptySegment() throws EDIException {
         openSegment();
         popMode(Mode.SEGMENT);
-        enqueue(this::segmentEnd, 0);
+        enqueue(segmentEndTask, 0);
     }
 
     private void handleElement() throws EDIException {
@@ -550,7 +562,7 @@ public class Lexer {
 
     private void openComposite() {
         modes.push(Mode.COMPOSITE);
-        enqueue(this::compositeStart, 0);
+        enqueue(compositeStartTask, 0);
     }
 
     private void handleComponent() {
@@ -562,7 +574,7 @@ public class Lexer {
     }
 
     private void addElementEvent() {
-        enqueue(this::element, buffer.position());
+        enqueue(elementTask, buffer.position());
     }
 
     private boolean inComposite() {
@@ -571,7 +583,7 @@ public class Lexer {
 
     private void closeComposite() throws EDIException {
         popMode(Mode.COMPOSITE);
-        enqueue(this::compositeEnd, 0);
+        enqueue(compositeEndTask, 0);
     }
 
     void popMode(Mode expected) throws EDIException {

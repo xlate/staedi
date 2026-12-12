@@ -58,6 +58,7 @@ public class StaEDIStreamReader implements EDIStreamReader, Configurable, Valida
     private final StaEDIStreamLocation location = new StaEDIStreamLocation();
     private final ProxyEventHandler proxy;
     private final Lexer lexer;
+    private final ThrowingRunnable<Exception> parseTask;
 
     private boolean complete = false;
     private boolean closed = false;
@@ -75,6 +76,7 @@ public class StaEDIStreamReader implements EDIStreamReader, Configurable, Valida
         this.reporter = reporter;
         this.proxy = new ProxyEventHandler(location, controlSchema, nestHierarchicalLoops(), this);
         this.lexer = new Lexer(stream, charset, proxy, location, ignoreExtraneousCharacters());
+        this.parseTask = lexer::parse;
     }
 
     private void ensureOpen() {
@@ -236,12 +238,14 @@ public class StaEDIStreamReader implements EDIStreamReader, Configurable, Valida
             }
 
             do {
-                executeTask(lexer::parse, "Error parsing input");
+                executeTask(parseTask, "Error parsing input");
             } while (proxy.additionalEventsRequired());
         }
 
         final EDIStreamEvent event = proxy.getEvent();
-        LOGGER.finer(() -> "EDI event: " + event + (event.isError() ? "; error type: " + proxy.getErrorType(): ""));
+        if (LOGGER.isLoggable(Level.FINER)) {
+            LOGGER.finer(() -> "EDI event: " + event + (event.isError() ? "; error type: " + proxy.getErrorType(): ""));
+        }
 
         maybeMarkComplete(event);
         maybeSetBinaryDataLength(event);
