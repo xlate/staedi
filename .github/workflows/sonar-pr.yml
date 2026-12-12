@@ -2,13 +2,16 @@ name: SonarCloud PR Scan (Manual)
 
 # Scans a pull request from any repository, including forks, on demand by a maintainer.
 #
+# The analysis inputs come from the Build workflow's run for the reviewed commit. That run is the PR build, which
+# has no secrets, and it uploads the sonar-inputs artifact. This workflow runs from the default branch and never
+# executes PR code.
+#
 # Trust model:
 #   - Only users with write access can dispatch this workflow, and they must supply the head SHA they reviewed.
-#   - The run fails unless the PR is open and its head is still that exact SHA, both before the build starts and
-#     again just before the scan. A commit pushed after review cannot be scanned under the approved SHA.
-#   - The build job checks out PR code but has no secrets.
-#   - The scan job holds SONAR_TOKEN but never runs the project's pom.xml or any plugin. It reads only the build's
-#     data artifact, after rejecting symlinks and special files.
+#   - The run fails unless the PR is open and its head is still that exact SHA, both before the scan and again
+#     just before the token is used. The analysis inputs must come from a Build run for that same SHA.
+#   - The scan job holds SONAR_TOKEN but never runs the project's pom.xml or any plugin. It reads only the
+#     artifact, after rejecting symlinks and special files.
 
 on:
   workflow_dispatch:
@@ -81,43 +84,14 @@ jobs:
             echo "base_ref=$base_ref"
           } >> "$GITHUB_OUTPUT"
 
-  sonar-build:
-    name: SonarCloud Build
+  sonar-scan:
+    name: SonarCloud Scan
     needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: read
-
-    steps:
-      # Checks out PR code. This job has no secrets. refs/pull/N/head works for forks too.
-      - name: Checkout PR
-        uses: actions/checkout@v7
-        with:
-          ref: refs/pull/${{ inputs.pr_number }}/head
-          persist-credentials: false
-
-      # If a commit was pushed after verification, the checked-out commit differs from the reviewed one. Fail.
-      - name: Confirm Checked-Out Commit Is The Reviewed Head
-        env:
-          HEAD_SHA: ${{ needs.verify.outputs.head_sha }}
-        run: |
-          actual=$(git rev-parse HEAD)
-          if [ "$actual" != "$HEAD_SHA" ]; then
-            echo "Checked out $actual, not the reviewed $HEAD_SHA; refusing to build"
-            exit 1
-          fi
-
-      # The action is read from the PR checkout here. That is safe because this job has no secrets.
-      - name: Build And Collect Inputs
-        uses: ./.github/actions/sonar-build
-
-  sonar-scan:
-    name: SonarCloud Scan
-    needs: [verify, sonar-build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
       pull-requests: read
+      actions: read
 
     steps:
       # The scan action holds the token, so it must come from the default branch, not the PR head.
@@ -127,12 +101,39 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
+      # Use the newest Build run for the reviewed commit that still has the sonar-inputs artifact.
+      - name: Find Build Run For Reviewed Head
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.verify.outputs.head_sha }}
+        run: |
+          run_id=""
+          for id in $(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/build.yml/runs?event=pull_request&head_sha=${HEAD_SHA}&per_page=30" --jq '.workflow_runs[].id'); do
+            run_sha=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}" --jq '.head_sha')
+            [ "$run_sha" = "$HEAD_SHA" ] || continue
+            count=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/artifacts" \
+              --jq '[.artifacts[] | select(.name == "sonar-inputs" and .expired == false)] | length')
+            if [ "$count" -gt 0 ]; then
+              run_id=$id
+              break
+            fi
+          done
+
+          if [ -z "$run_id" ]; then
+            echo "No Build run for $HEAD_SHA has a current sonar-inputs artifact; run Build on the PR first"
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
       - name: SonarCloud Scan
         uses: ./.github/actions/sonar-scan
         with:
           sonar-token: ${{ secrets.SONAR_TOKEN }}
           pr-number: ${{ inputs.pr_number }}
           reviewed-sha: ${{ needs.verify.outputs.head_sha }}
+          run-id: ${{ steps.build.outputs.run_id }}
+          github-token: ${{ github.token }}
           extra-args: >-
             -Dsonar.scm.revision=${{ needs.verify.outputs.head_sha }}
             -Dsonar.pullrequest.key=${{ inputs.pr_number }}

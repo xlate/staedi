@@ -1,7 +1,7 @@
 name: Sonar Build
 description: >-
-  Runs the Maven build with no secrets and uploads only the data SonarCloud needs: sources, compiled classes,
-  test reports, the JaCoCo XML, and the test dependency jars. The caller checks out the code first.
+  Runs the Maven build with no secrets, then collects and uploads the SonarCloud analysis inputs. The caller
+  checks out the code first. Used by sonar-push. The sonar-pr scan reuses the build.yml output instead.
 
 runs:
   using: composite
@@ -22,20 +22,5 @@ runs:
       shell: bash
       run: mvn -B verify
 
-    - name: Collect Analysis Inputs
-      shell: bash
-      run: |
-        mvn -B -q dependency:copy-dependencies \
-          -DoutputDirectory="$RUNNER_TEMP/sonar-inputs/libs" \
-          -DincludeScope=test
-        mkdir -p "$RUNNER_TEMP/sonar-inputs/target" "$RUNNER_TEMP/sonar-inputs/src"
-        cp -r target/classes target/test-classes target/surefire-reports "$RUNNER_TEMP/sonar-inputs/target/"
-        cp target/site/jacoco/jacoco.xml "$RUNNER_TEMP/sonar-inputs/target/jacoco.xml"
-        cp -r src/main src/test "$RUNNER_TEMP/sonar-inputs/src/"
-
-    - name: Upload Analysis Inputs
-      uses: actions/upload-artifact@v7
-      with:
-        name: sonar-inputs
-        path: ${{ runner.temp }}/sonar-inputs
-        retention-days: 1
+    - name: Collect And Upload Analysis Inputs
+      uses: ./.github/actions/sonar-collect

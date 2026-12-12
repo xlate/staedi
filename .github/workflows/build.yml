@@ -31,8 +31,11 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
+      # Build the PR head, not the merge commit, so the sonar-inputs artifact matches the commit under review.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup JDK ${{matrix.java}}
         uses: actions/setup-java@v6
@@ -53,6 +56,13 @@ jobs:
 
       - name: Maven Build
         run: mvn -B verify
+
+      # Pull requests only: keep the analysis inputs for sonar-pr.yml, which scans reviewed PRs on demand.
+      - name: Collect Sonar Inputs
+        if: github.event_name == 'pull_request' && matrix.java == 21 && matrix.os == 'ubuntu-latest'
+        uses: ./.github/actions/sonar-collect
+        with:
+          retention-days: 7
 
   javadoc:
     runs-on: ubuntu-latest
