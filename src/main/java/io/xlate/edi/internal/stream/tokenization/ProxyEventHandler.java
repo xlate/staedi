@@ -17,6 +17,7 @@ package io.xlate.edi.internal.stream.tokenization;
 
 import java.io.InputStream;
 import java.nio.CharBuffer;
+import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -58,11 +59,11 @@ public class ProxyEventHandler implements EventHandler {
     private InputStream binary;
     private String segmentTag;
 
-    private final Queue<StreamEvent> eventPool = new LinkedList<>();
+    private final Queue<StreamEvent> eventPool = new ArrayDeque<>();
     // Use implementation to access as both Deque & List
     private final LinkedList<StreamEvent> eventQueue = new LinkedList<>();
 
-    private final Deque<HierarchicalLevel> openLevels = new LinkedList<>();
+    private final Deque<HierarchicalLevel> openLevels = new ArrayDeque<>();
 
     static class HierarchicalLevel {
         final String id;
