@@ -19,15 +19,33 @@ inputs:
     description: Head SHA that the pull request must still be at. Used only with pr-number.
     required: false
     default: ''
+  run-id:
+    description: Workflow run that produced the sonar-inputs artifact. Leave empty to use the current run.
+    required: false
+    default: ''
+  github-token:
+    description: Token that can read artifacts of run-id. Required only with run-id.
+    required: false
+    default: ''
 
 runs:
   using: composite
   steps:
-    - name: Download Analysis Inputs
+    - name: Download Analysis Inputs From This Run
+      if: inputs.run-id == ''
       uses: actions/download-artifact@v8
       with:
         name: sonar-inputs
         path: ${{ runner.temp }}/sonar-inputs
+
+    - name: Download Analysis Inputs From Build Run
+      if: inputs.run-id != ''
+      uses: actions/download-artifact@v8
+      with:
+        name: sonar-inputs
+        path: ${{ runner.temp }}/sonar-inputs
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}
 
     # The scanner reads and uploads these files, so anything that is not a plain file or directory is rejected.
     - name: Reject Symlinks and Special Files
