@@ -81,7 +81,7 @@ jobs:
               (cd "$v" && java \
                 -cp "target/classes:target/test-classes:$(cat cp.txt)" \
                 org.openjdk.jmh.Main ReaderJmhBenchmark \
-                -f 1 -wi 3 -w 2s -i 5 -r 2s \
+                -f 1 -wi 3 -w 2s -i 5 -r 2s -prof gc \
                 -jvmArgs "-Djava.util.logging.config.file=$RUNNER_TEMP/quiet.properties" \
                 -rf json -rff "../results/$v-$round.json")
             done
@@ -95,7 +95,8 @@ jobs:
           python3 - <<'EOF'
           import glob, json, math, os
 
-          THRESHOLD = 0.90  # head below 90% of base is flagged
+          THRESHOLD = 0.90  # head throughput below 90% of base is flagged
+          ALLOC_THRESHOLD = 1.10  # head allocation above 110% of base is flagged
           BASE_LABEL = os.environ["BASE_LABEL"]
           HEAD_LABEL = os.environ["HEAD_LABEL"]
 
@@ -106,18 +107,31 @@ jobs:
               m = mean(values)
               return math.sqrt(sum((v - m) ** 2 for v in values) / (len(values) - 1))
 
-          def rounds(version):
-              scores = []
+          def results(version):
+              found = []
               for path in sorted(glob.glob(f"results/{version}-*.json")):
                   with open(path) as f:
-                      for result in json.load(f):
-                          scores.append(result["primaryMetric"]["score"])
-              return scores
+                      found.extend(json.load(f))
+              return found
 
-          base = rounds("base")
-          head = rounds("head")
+          def throughput(version):
+              return [r["primaryMetric"]["score"] for r in results(version)]
+
+          def allocation(version):
+              values = []
+              for r in results(version):
+                  metric = r.get("secondaryMetrics", {}).get("gc.alloc.rate.norm")
+                  if metric is None:
+                      raise SystemExit("gc.alloc.rate.norm is missing: JMH must run with -prof gc")
+                  values.append(metric["score"])
+              return values
+
+          base = throughput("base")
+          head = throughput("head")
           if not base or not head:
               raise SystemExit("No benchmark results found")
+          base_alloc = allocation("base")
+          head_alloc = allocation("head")
 
           base_mean = mean(base)
           head_mean = mean(head)
@@ -125,20 +139,27 @@ jobs:
           spread = stdev(head) / head_mean if len(head) > 1 else 0.0
           flagged = ratio < THRESHOLD
 
+          alloc_ratio = mean(head_alloc) / mean(base_alloc)
+          alloc_flagged = alloc_ratio > ALLOC_THRESHOLD
+
           verdict = "Possible regression" if flagged else "No regression detected"
+          alloc_verdict = "Possible allocation increase" if alloc_flagged else "No allocation increase detected"
+
           lines = [
               "<!-- staedi-benchmark -->",
-              f"## Reader throughput: {BASE_LABEL} vs {HEAD_LABEL}",
+              f"## Reader performance: {BASE_LABEL} vs {HEAD_LABEL}",
               "",
-              "| | Mean (ops/s) | Rounds |",
-              "|---|---|---|",
-              f"| {BASE_LABEL} | {base_mean:.3f} | {len(base)} |",
-              f"| {HEAD_LABEL} | {head_mean:.3f} | {len(head)} |",
+              "| | Throughput (ops/s) | Allocation (MB/op) | Rounds |",
+              "|---|---|---|---|",
+              f"| {BASE_LABEL} | {base_mean:.3f} | {mean(base_alloc) / 1e6:.1f} | {len(base)} |",
+              f"| {HEAD_LABEL} | {head_mean:.3f} | {mean(head_alloc) / 1e6:.1f} | {len(head)} |",
               "",
-              f"{HEAD_LABEL} / {BASE_LABEL}: **{ratio:.3f}** (flagged below {THRESHOLD:.2f}). "
+              f"Throughput, {HEAD_LABEL} / {BASE_LABEL}: **{ratio:.3f}** (flagged below {THRESHOLD:.2f}). "
               f"{HEAD_LABEL} run-to-run spread: {spread:.1%}.",
+              f"Allocation, {HEAD_LABEL} / {BASE_LABEL}: **{alloc_ratio:.3f}** (flagged above {ALLOC_THRESHOLD:.2f}).",
               "",
-              f"**{verdict}.** This check is report-only while the threshold is being calibrated.",
+              f"**{verdict}.** **{alloc_verdict}.** "
+              "This check is report-only while the thresholds are being calibrated.",
           ]
           report = "\n".join(lines) + "\n"
           with open("results/summary.md", "w") as f:
