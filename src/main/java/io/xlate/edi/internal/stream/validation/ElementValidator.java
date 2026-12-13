@@ -46,6 +46,22 @@ abstract class ElementValidator {
         return ValidatorInstances.instances.get(type);
     }
 
+    /**
+     * Count the characters of a value for length rules. Per ISO 9735-1 one
+     * graphic character counts as one, so a supplementary character (a
+     * surrogate pair) counts as one code point rather than two UTF-16 units.
+     *
+     * <p>
+     * All length counting goes through this method so that a later rule, such
+     * as excluding ISO/IEC 2022 code extension sequences, changes one place.
+     *
+     * @param value the element value
+     * @return the number of code points in the value
+     */
+    static int characterLength(CharSequence value) {
+        return Character.codePointCount(value, 0, value.length());
+    }
+
     protected static boolean validateLength(Dialect dialect,
                                             EDISimpleType element,
                                             int length,

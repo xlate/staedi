@@ -1,4 +1,4 @@
-package io.xlate.edi.test;
+package io.xlate.edi.benchmark;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -40,7 +40,7 @@ import io.xlate.edi.stream.EDIStreamReader;
 @Fork(1)
 public class ReaderJmhBenchmark {
 
-    @Param({ "/x12/sample837-original.edi" })
+    @Param({ "/benchmark/x12-837-005010X222.edi", "/benchmark/edifact-invoic-d93a.edi" })
     public String resource;
 
     /** Number of times the resource is repeated in each input. */

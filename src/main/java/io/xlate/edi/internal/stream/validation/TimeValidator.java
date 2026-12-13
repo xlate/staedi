@@ -28,7 +28,7 @@ class TimeValidator extends ElementValidator {
                   EDISimpleType element,
                   CharSequence value,
                   List<EDIStreamValidationError> errors) {
-        final int length = value.length();
+        final int length = characterLength(value);
 
         if (!validateLength(dialect, element, length, errors) || (length < 6 && length % 2 != 0) || !validValue(value)) {
             errors.add(EDIStreamValidationError.INVALID_TIME);
@@ -37,7 +37,7 @@ class TimeValidator extends ElementValidator {
 
     @Override
     void format(Dialect dialect, EDISimpleType element, CharSequence value, StringBuilder result) {
-        int length = value.length();
+        int length = characterLength(value);
 
         result.append(value);
 

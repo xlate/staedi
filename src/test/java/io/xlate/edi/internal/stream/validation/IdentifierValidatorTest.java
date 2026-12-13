@@ -54,6 +54,76 @@ class IdentifierValidatorTest implements ValueSetTester {
     }
 
     @Test
+    void testValidateValueNotInSetBadCharacter() {
+        EDISimpleType element = mock(EDISimpleType.class);
+        when(element.getMinLength(anyString())).thenCallRealMethod();
+        when(element.getMaxLength(anyString())).thenCallRealMethod();
+        when(element.getValueSet(anyString())).thenCallRealMethod();
+        when(element.getValues(anyString())).thenCallRealMethod();
+
+        when(element.getMinLength()).thenReturn(4L);
+        when(element.getMaxLength()).thenReturn(5L);
+        when(element.getValues()).thenReturn(mapOf("VAL1", "Title1", "VAL2", "Title2"));
+        List<EDIStreamValidationError> errors = new ArrayList<>();
+        v.validate(dialect, element, "VA\u0008X", errors);
+        assertEquals(2, errors.size());
+        assertEquals(EDIStreamValidationError.INVALID_CHARACTER_DATA, errors.get(0));
+        assertEquals(EDIStreamValidationError.INVALID_CODE_VALUE, errors.get(1));
+    }
+
+    @Test
+    void testValidateAllThreeErrors() {
+        EDISimpleType element = mock(EDISimpleType.class);
+        when(element.getMinLength(anyString())).thenCallRealMethod();
+        when(element.getMaxLength(anyString())).thenCallRealMethod();
+        when(element.getValueSet(anyString())).thenCallRealMethod();
+        when(element.getValues(anyString())).thenCallRealMethod();
+
+        when(element.getMinLength()).thenReturn(4L);
+        when(element.getMaxLength()).thenReturn(5L);
+        when(element.getValues()).thenReturn(mapOf("VAL1", "Title1", "VAL2", "Title2"));
+        List<EDIStreamValidationError> errors = new ArrayList<>();
+        v.validate(dialect, element, "A\u0008", errors);
+        assertEquals(3, errors.size());
+        assertEquals(EDIStreamValidationError.DATA_ELEMENT_TOO_SHORT, errors.get(0));
+        assertEquals(EDIStreamValidationError.INVALID_CHARACTER_DATA, errors.get(1));
+        assertEquals(EDIStreamValidationError.INVALID_CODE_VALUE, errors.get(2));
+    }
+
+    @Test
+    void testValidateValueNotInSetSupplementary() {
+        EDISimpleType element = mock(EDISimpleType.class);
+        when(element.getMinLength(anyString())).thenCallRealMethod();
+        when(element.getMaxLength(anyString())).thenCallRealMethod();
+        when(element.getValueSet(anyString())).thenCallRealMethod();
+        when(element.getValues(anyString())).thenCallRealMethod();
+
+        when(element.getMinLength()).thenReturn(4L);
+        when(element.getMaxLength()).thenReturn(5L);
+        when(element.getValues()).thenReturn(mapOf("VAL1", "Title1", "VAL2", "Title2"));
+        List<EDIStreamValidationError> errors = new ArrayList<>();
+        // Four code points (five UTF-16 units): valid length, valid characters, not in the set.
+        v.validate(dialect, element, "\uD835\uDC00BCD", errors);
+        assertEquals(1, errors.size());
+        assertEquals(EDIStreamValidationError.INVALID_CODE_VALUE, errors.get(0));
+    }
+
+    @Test
+    void testValidateValueInSetSupplementary() {
+        EDISimpleType element = mock(EDISimpleType.class);
+        when(element.getMinLength(anyString())).thenCallRealMethod();
+        when(element.getMaxLength(anyString())).thenCallRealMethod();
+        when(element.getValueSet(anyString())).thenCallRealMethod();
+
+        when(element.getMinLength()).thenReturn(4L);
+        when(element.getMaxLength()).thenReturn(5L);
+        when(element.getValueSet()).thenReturn(setOf("\uD835\uDC00BCD"));
+        List<EDIStreamValidationError> errors = new ArrayList<>();
+        v.validate(dialect, element, "\uD835\uDC00BCD", errors);
+        assertEquals(0, errors.size());
+    }
+
+    @Test
     void testValidateValueInSetBadCharacter() {
         EDISimpleType element = mock(EDISimpleType.class);
         when(element.getMinLength(anyString())).thenCallRealMethod();

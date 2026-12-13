@@ -1,6 +1,7 @@
 package io.xlate.edi.internal.stream.validation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -108,5 +109,41 @@ class AlphaNumericValidatorTest implements ValueSetTester {
         StringBuilder output = new StringBuilder();
         v.format(dialect, element, "TEST", output);
         assertEquals("TEST      ", output.toString());
+    }
+
+    @Test
+    void testSupplementaryCharactersAccepted() {
+        StringBuilder value = new StringBuilder("A\uD835\uDC00\uD83D\uDE00\uDBFF\uDFFF");
+        List<EDIStreamValidationError> errors = new ArrayList<>();
+        v.validate(dialect, element(1, 10), value, errors);
+        assertTrue(errors.isEmpty());
+    }
+
+    @Test
+    void testMaxLengthCountsCodePoints() {
+        List<EDIStreamValidationError> errors = new ArrayList<>();
+        v.validate(dialect, element(1, 3), "A\uD835\uDC00B", errors);
+        assertTrue(errors.isEmpty());
+
+        errors.clear();
+        v.validate(dialect, element(1, 3), "\uD835\uDC00\uD835\uDC00\uD835\uDC00\uD835\uDC00", errors);
+        assertEquals(1, errors.size());
+        assertEquals(EDIStreamValidationError.DATA_ELEMENT_TOO_LONG, errors.get(0));
+    }
+
+    @Test
+    void testFormatPadsByCodePoint() {
+        StringBuilder output = new StringBuilder();
+        v.format(dialect, element(4, 8), "\uD835\uDC00B", output);
+        assertEquals("\uD835\uDC00B  ", output.toString());
+    }
+
+    private EDISimpleType element(long min, long max) {
+        EDISimpleType element = mock(EDISimpleType.class);
+        when(element.getMinLength(anyString())).thenCallRealMethod();
+        when(element.getMaxLength(anyString())).thenCallRealMethod();
+        when(element.getMinLength()).thenReturn(min);
+        when(element.getMaxLength()).thenReturn(max);
+        return element;
     }
 }

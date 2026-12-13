@@ -184,4 +184,19 @@ class NumericValidatorTest implements ValueSetTester {
         v.format(dialect, element, "-1.5", output);
         assertEquals("-00001.5", output.toString());
     }
+
+    @Test
+    void testSupplementaryCharacterCountedOnce() {
+        // One digit and one supplementary character: two code points, not three units
+        EDISimpleType element = mock(EDISimpleType.class);
+        when(element.getMinLength(anyString())).thenCallRealMethod();
+        when(element.getMaxLength(anyString())).thenCallRealMethod();
+        when(element.getMinLength()).thenReturn(1L);
+        when(element.getMaxLength()).thenReturn(2L);
+
+        List<EDIStreamValidationError> errors = new ArrayList<>();
+        new NumericValidator().validate(dialect, element, "1\uD835\uDC00", errors);
+        assertEquals(1, errors.size());
+        assertEquals(EDIStreamValidationError.INVALID_CHARACTER_DATA, errors.get(0));
+    }
 }

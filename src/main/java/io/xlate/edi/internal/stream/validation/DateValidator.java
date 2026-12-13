@@ -30,7 +30,7 @@ class DateValidator extends ElementValidator {
                   CharSequence value,
                   List<EDIStreamValidationError> errors) {
 
-        int length = value.length();
+        int length = characterLength(value);
 
         if (!validateLength(dialect, element, length, errors) || length % 2 != 0 || !validValue(value)) {
             errors.add(EDIStreamValidationError.INVALID_DATE);

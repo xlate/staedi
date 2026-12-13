@@ -35,44 +35,40 @@ abstract class StringValidator extends ElementValidator {
                   CharSequence value,
                   List<EDIStreamValidationError> errors) {
 
-        validateLength(dialect, element, value.length(), errors);
-        validateCharacters(dialect, value, errors);
-    }
-
-    /**
-     * Report an error when any character of the value is not valid for this
-     * type. Only the first invalid character is reported.
-     */
-    protected void validateCharacters(Dialect dialect,
-                                      CharSequence value,
-                                      List<EDIStreamValidationError> errors) {
-
+        // One pass counts the code points and checks each one, so a value is
+        // scanned once. Errors are reported in the same order as before: the
+        // length first, then the first invalid character.
         CharacterSet characters = dialect.getCharacters();
+        int length = 0;
+        boolean valid = true;
 
-        for (int i = 0, length = value.length(); i < length; i++) {
-            if (!isValidCharacter(characters, value.charAt(i))) {
-                errors.add(EDIStreamValidationError.INVALID_CHARACTER_DATA);
-                break;
+        for (int i = 0, m = value.length(); i < m; length++) {
+            int codePoint = Character.codePointAt(value, i);
+            if (valid && !isValidCharacter(characters, codePoint)) {
+                valid = false;
             }
+            i += Character.charCount(codePoint); // NOSONAR - intentionally assign `i` since we're counting code points
+        }
+
+        validateLength(dialect, element, length, errors);
+
+        if (!valid) {
+            errors.add(EDIStreamValidationError.INVALID_CHARACTER_DATA);
         }
     }
 
     /**
      * @param characters the character set in use by the stream
-     * @param character the character to test
+     * @param codePoint the code point to test
      * @return true when the character is valid for this element type
      */
-    abstract boolean isValidCharacter(CharacterSet characters, int character);
+    abstract boolean isValidCharacter(CharacterSet characters, int codePoint);
 
     @Override
     void format(Dialect dialect, EDISimpleType element, CharSequence value, StringBuilder result) {
-        int length = value.length();
+        result.append(value);
 
-        for (int i = 0; i < length; i++) {
-            result.append(value.charAt(i));
-        }
-
-        for (long i = length, min = element.getMinLength(); i < min; i++) {
+        for (long i = characterLength(value), min = element.getMinLength(); i < min; i++) {
             result.append(' ');
         }
     }
