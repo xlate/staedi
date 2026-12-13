@@ -28,18 +28,18 @@ jobs:
 
     steps:
       - name: Checkout pull request head
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           path: head
 
       - name: Checkout pull request base
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           path: base
           ref: ${{ github.event.pull_request.base.sha }}
 
       - name: Setup JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: 'temurin'
           java-version: 21
@@ -50,7 +50,7 @@ jobs:
           mvn-repositories-prioritize-central: false
 
       - name: Setup Maven Cache
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.m2/repository
           key: m2-repository-${{ hashFiles('head/pom.xml') }}
@@ -171,7 +171,7 @@ jobs:
 
       - name: Post PR comment and delete previous runs
         if: github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const fs = require('fs');
@@ -192,7 +192,7 @@ jobs:
 
       - name: Upload results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: jmh-results
           path: results/
