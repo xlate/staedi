@@ -23,4 +23,4 @@ runs:
       run: mvn -B verify
 
     - name: Collect And Upload Analysis Inputs
-      uses: ./.github/actions/sonar-collect
+      uses: $/.github/actions/sonar-collect

@@ -33,12 +33,12 @@ jobs:
     steps:
       # Build the PR head, not the merge commit, so the sonar-inputs artifact matches the commit under review.
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup JDK ${{matrix.java}}
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{matrix.java}}
@@ -49,7 +49,7 @@ jobs:
           mvn-repositories-prioritize-central: false
 
       - name: Setup Maven Cache
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.m2/repository
           key: m2-repository-${{ hashFiles('**/pom.xml') }}
@@ -60,7 +60,7 @@ jobs:
       # Pull requests only: keep the analysis inputs for sonar-pr.yml, which scans reviewed PRs on demand.
       - name: Collect Sonar Inputs
         if: github.event_name == 'pull_request' && matrix.java == 21 && matrix.os == 'ubuntu-latest'
-        uses: ./.github/actions/sonar-collect
+        uses: $/.github/actions/sonar-collect
         with:
           retention-days: 7
 
@@ -70,10 +70,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Setup JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: 'temurin'
           java-version: 21
@@ -84,7 +84,7 @@ jobs:
           mvn-repositories-prioritize-central: false
 
       - name: Setup Maven Cache
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.m2/repository
           key: m2-repository-${{ hashFiles('**/pom.xml') }}
