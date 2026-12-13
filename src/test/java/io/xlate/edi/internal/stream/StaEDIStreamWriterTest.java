@@ -2476,6 +2476,56 @@ class StaEDIStreamWriterTest {
         assertEquals("Failed writing EDIFACT header: Expected UNB segment following UNA but received " + segmentTag, thrown.getMessage());
     }
 
+    private static void writeSegmentWithElement(EDIStreamWriter writer, String tag) throws EDIStreamException {
+        writer.writeStartSegment(tag)
+            .writeElement("X")
+            .writeEndSegment();
+    }
+
+    @Test
+    void testEndInterchangeReportsPendingInterchangeUsage() throws EDIStreamException, EDISchemaException {
+        EDIOutputFactory factory = EDIOutputFactory.newFactory();
+        ByteArrayOutputStream stream = new ByteArrayOutputStream(4096);
+
+        try (EDIStreamWriter writer = factory.createEDIStreamWriter(stream)) {
+            writer.setControlSchema(SchemaFactory.newFactory()
+                    .createSchema(getClass().getResource("/x12/EDISchemaSegmentValidation.xml")));
+            writer.startInterchange();
+            writeHeader(writer);
+            // No transaction is written; the required transaction is missing
+            writer.writeStartSegment("IEA")
+                .writeElement("1")
+                .writeElement("508121953")
+                .writeEndSegment();
+
+            EDIValidationException thrown = assertThrows(EDIValidationException.class, writer::endInterchange);
+            assertEquals(EDIStreamValidationError.MANDATORY_SEGMENT_MISSING, thrown.getError());
+            assertNull(thrown.getNextException());
+        }
+    }
+
+    @Test
+    void testEndInterchangeReportsPendingTransactionUsage() throws EDIStreamException, EDISchemaException {
+        EDIOutputFactory factory = EDIOutputFactory.newFactory();
+        ByteArrayOutputStream stream = new ByteArrayOutputStream(4096);
+        SchemaFactory schemaFactory = SchemaFactory.newFactory();
+
+        try (EDIStreamWriter writer = factory.createEDIStreamWriter(stream)) {
+            writer.setControlSchema(schemaFactory.createSchema(getClass().getResource("/x12/EDISchemaSegmentValidation.xml")));
+            writer.setTransactionSchema(schemaFactory.createSchema(getClass().getResource("/x12/EDISchemaSegmentValidationTx.xml")));
+            writer.startInterchange();
+            writeHeader(writer);
+            writeSegmentWithElement(writer, "S01");
+            // S12 is required and skipped; the transaction is left open (no trailer is written)
+            writeSegmentWithElement(writer, "S11");
+            writeSegmentWithElement(writer, "S13");
+
+            EDIValidationException thrown = assertThrows(EDIValidationException.class, writer::endInterchange);
+            assertEquals(EDIStreamValidationError.MANDATORY_SEGMENT_MISSING, thrown.getError());
+            assertEquals("S12", thrown.getData());
+        }
+    }
+
     @Test
     void testMismatchedTrailerControlReferenceThrowsError() throws EDIStreamException, EDISchemaException {
         EDIOutputFactory factory = EDIOutputFactory.newFactory();
