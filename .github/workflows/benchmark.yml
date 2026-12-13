@@ -7,8 +7,8 @@ on:
   pull_request:
     paths:
       - 'src/main/**'
-      - 'pom.xml'
-      - 'src/test/java/io/xlate/edi/test/ReaderJmhBenchmark.java'
+      - 'src/test/java/io/xlate/edi/benchmark/**'
+      - 'src/test/resources/benchmark/**'
       - '.github/workflows/benchmark.yml'
 
 permissions:
@@ -61,7 +61,9 @@ jobs:
         run: |
           cp head/pom.xml base/pom.xml
           mkdir -p base/src/test/java/io/xlate/edi/test
-          cp head/src/test/java/io/xlate/edi/test/ReaderJmhBenchmark.java base/src/test/java/io/xlate/edi/test/
+          rm -f base/src/test/java/io/xlate/edi/test/ReaderJmhBenchmark.java
+          mkdir -p base/src/test/java/io/xlate/edi/benchmark
+          cp head/src/test/java/io/xlate/edi/benchmark/*.java base/src/test/java/io/xlate/edi/benchmark/
           cp -rT head/src/test/resources base/src/test/resources
 
       - name: Build base and head
@@ -72,6 +74,10 @@ jobs:
           done
 
       # Alternate base and head so drift on the runner affects both equally.
+      # Every benchmark class in the package runs. A benchmark the base cannot
+      # run (for example, supplementary characters before they were supported)
+      # fails in that JVM and has no result, so the comparison reports it as
+      # not measured.
       - name: Run benchmarks
         run: |
           printf '.level=WARNING\njava.util.logging.ConsoleHandler.level=WARNING\n' > "$RUNNER_TEMP/quiet.properties"
@@ -80,7 +86,7 @@ jobs:
             for v in base head; do
               (cd "$v" && java \
                 -cp "target/classes:target/test-classes:$(cat cp.txt)" \
-                org.openjdk.jmh.Main ReaderJmhBenchmark \
+                org.openjdk.jmh.Main '^io\.xlate\.edi\.benchmark\.' \
                 -f 1 -wi 3 -w 2s -i 5 -r 2s -prof gc \
                 -jvmArgs "-Djava.util.logging.config.file=$RUNNER_TEMP/quiet.properties" \
                 -rf json -rff "../results/$v-$round.json")
@@ -90,15 +96,20 @@ jobs:
       - name: Compare
         env:
           BASE_LABEL: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_LABEL: PR ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           python3 - <<'EOF'
           import glob, json, math, os
 
           THRESHOLD = 0.90  # head throughput below 90% of base is flagged
           ALLOC_THRESHOLD = 1.10  # head allocation above 110% of base is flagged
-          BASE_LABEL = os.environ["BASE_LABEL"]
-          HEAD_LABEL = os.environ["HEAD_LABEL"]
+          # Titles carry the short SHAs; column headers and notes use the plain names.
+          BASE_NAME = os.environ["BASE_LABEL"]
+          HEAD_NAME = os.environ["HEAD_LABEL"]
+          BASE_LABEL = f"{BASE_NAME} ({os.environ['BASE_SHA'][:7]})"
+          HEAD_LABEL = f"{HEAD_NAME} ({os.environ['HEAD_SHA'][:7]})"
 
           def mean(values):
               return sum(values) / len(values)
@@ -107,59 +118,75 @@ jobs:
               m = mean(values)
               return math.sqrt(sum((v - m) ** 2 for v in values) / (len(values) - 1))
 
-          def results(version):
-              found = []
+          # Rows are keyed by benchmark and parameters, so different inputs are
+          # never averaged together.
+          def load(version):
+              rows = {}
               for path in sorted(glob.glob(f"results/{version}-*.json")):
                   with open(path) as f:
-                      found.extend(json.load(f))
-              return found
+                      for r in json.load(f):
+                          name = ".".join(r["benchmark"].split(".")[-2:])
+                          key = (name, tuple(sorted(r.get("params", {}).items())))
+                          metric = r.get("secondaryMetrics", {}).get("gc.alloc.rate.norm")
+                          if metric is None:
+                              raise SystemExit("gc.alloc.rate.norm is missing: JMH must run with -prof gc")
+                          ops, alloc = rows.setdefault(key, ([], []))
+                          ops.append(r["primaryMetric"]["score"])
+                          alloc.append(metric["score"])
+              return rows
 
-          def throughput(version):
-              return [r["primaryMetric"]["score"] for r in results(version)]
+          def label(key):
+              name, params = key
+              if not params:
+                  return name
+              return name + " (" + ", ".join(f"{k}={v}" for k, v in params) + ")"
 
-          def allocation(version):
-              values = []
-              for r in results(version):
-                  metric = r.get("secondaryMetrics", {}).get("gc.alloc.rate.norm")
-                  if metric is None:
-                      raise SystemExit("gc.alloc.rate.norm is missing: JMH must run with -prof gc")
-                  values.append(metric["score"])
-              return values
-
-          base = throughput("base")
-          head = throughput("head")
-          if not base or not head:
+          base = load("base")
+          head = load("head")
+          if not head:
               raise SystemExit("No benchmark results found")
-          base_alloc = allocation("base")
-          head_alloc = allocation("head")
 
-          base_mean = mean(base)
-          head_mean = mean(head)
-          ratio = head_mean / base_mean
-          spread = stdev(head) / head_mean if len(head) > 1 else 0.0
-          flagged = ratio < THRESHOLD
+          rows = []
+          regressions = []
+          alloc_increases = []
+          spreads = []
+          for key in sorted(head):
+              head_ops, head_alloc = head[key]
+              spreads.append(stdev(head_ops) / mean(head_ops) if len(head_ops) > 1 else 0.0)
+              if key not in base:
+                  rows.append(f"| {label(key)} | not measured | {mean(head_ops):.3f} | - | - "
+                              f"| {mean(head_alloc) / 1e6:.1f} | - | {len(head_ops)} |")
+                  continue
+              base_ops, base_alloc = base[key]
+              ratio = mean(head_ops) / mean(base_ops)
+              alloc_ratio = mean(head_alloc) / mean(base_alloc)
+              if ratio < THRESHOLD:
+                  regressions.append(label(key))
+              if alloc_ratio > ALLOC_THRESHOLD:
+                  alloc_increases.append(label(key))
+              rows.append(f"| {label(key)} | {mean(base_ops):.3f} | {mean(head_ops):.3f} | {ratio:.3f} "
+                          f"| {mean(base_alloc) / 1e6:.1f} | {mean(head_alloc) / 1e6:.1f} | {alloc_ratio:.3f} "
+                          f"| {len(head_ops)} |")
 
-          alloc_ratio = mean(head_alloc) / mean(base_alloc)
-          alloc_flagged = alloc_ratio > ALLOC_THRESHOLD
-
-          verdict = "Possible regression" if flagged else "No regression detected"
-          alloc_verdict = "Possible allocation increase" if alloc_flagged else "No allocation increase detected"
+          verdict = "Possible regression" if regressions else "No regression detected"
+          alloc_verdict = "Possible allocation increase" if alloc_increases else "No allocation increase detected"
 
           lines = [
               "<!-- staedi-benchmark -->",
               f"## Reader performance: {BASE_LABEL} vs {HEAD_LABEL}",
               "",
-              "| | Throughput (ops/s) | Allocation (MB/op) | Rounds |",
-              "|---|---|---|---|",
-              f"| {BASE_LABEL} | {base_mean:.3f} | {mean(base_alloc) / 1e6:.1f} | {len(base)} |",
-              f"| {HEAD_LABEL} | {head_mean:.3f} | {mean(head_alloc) / 1e6:.1f} | {len(head)} |",
+              f"| Benchmark | {BASE_NAME} ops/s | {HEAD_NAME} ops/s | Throughput {HEAD_NAME} / {BASE_NAME} "
+              f"| {BASE_NAME} MB/op | {HEAD_NAME} MB/op | Allocation {HEAD_NAME} / {BASE_NAME} | Rounds |",
+              "|---|---|---|---|---|---|---|---|",
+              *rows,
               "",
-              f"Throughput, {HEAD_LABEL} / {BASE_LABEL}: **{ratio:.3f}** (flagged below {THRESHOLD:.2f}). "
-              f"{HEAD_LABEL} run-to-run spread: {spread:.1%}.",
-              f"Allocation, {HEAD_LABEL} / {BASE_LABEL}: **{alloc_ratio:.3f}** (flagged above {ALLOC_THRESHOLD:.2f}).",
+              f"Throughput ratios below {THRESHOLD:.2f} are flagged; allocation ratios above {ALLOC_THRESHOLD:.2f} are flagged. "
+              f"Rows marked not measured use an input the {BASE_NAME} build cannot read.",
+              f"Largest {HEAD_NAME} run-to-run spread: {max(spreads):.1%}.",
               "",
-              f"**{verdict}.** **{alloc_verdict}.** "
-              "This check is report-only while the thresholds are being calibrated.",
+              f"**{verdict}.** " + (f"Flagged: {', '.join(regressions)}. " if regressions else "")
+              + f"**{alloc_verdict}.** " + (f"Flagged: {', '.join(alloc_increases)}. " if alloc_increases else "")
+              + "This check is report-only while the thresholds are being calibrated.",
           ]
           report = "\n".join(lines) + "\n"
           with open("results/summary.md", "w") as f:

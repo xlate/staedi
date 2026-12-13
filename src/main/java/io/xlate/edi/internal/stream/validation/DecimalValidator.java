@@ -21,7 +21,7 @@ class DecimalValidator extends NumericValidator {
 
     @Override
     int validate(Dialect dialect, CharSequence value) {
-        int length = value.length();
+        int length = characterLength(value);
 
         int dec = 0;
         int exp = 0;

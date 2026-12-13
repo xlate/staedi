@@ -107,4 +107,34 @@ class CharacterSetTest {
         target.setClass('Y', CharacterClass.OTHER);
         assertFalse(target.isAlphabetic('Y'));
     }
+
+    @Test
+    void testSupplementaryLetterIsAlphabetic() {
+        CharacterSet target = new CharacterSet();
+        assertEquals(CharacterClass.OTHER, target.getClass(0x1D400));
+        assertTrue(target.isAlphabetic(0x1D400));
+        assertTrue(target.isAlphabetic(0x10000));
+    }
+
+    @Test
+    void testSupplementarySymbolIsNotAlphabetic() {
+        CharacterSet target = new CharacterSet();
+        assertFalse(target.isAlphabetic(0x1F600));
+    }
+
+    @Test
+    void testSupplementaryCharacterIsValid() {
+        CharacterSet target = new CharacterSet();
+        assertTrue(target.isValid(0x1F600));
+        assertTrue(target.isValid(0x10FFFF));
+    }
+
+    @Test
+    void testSetClassSupplementary() {
+        CharacterSet target = new CharacterSet();
+        target.setClass(0x1F600, CharacterClass.ELEMENT_DELIMITER);
+        assertEquals(CharacterClass.ELEMENT_DELIMITER, target.getClass(0x1F600));
+        target.reset();
+        assertEquals(CharacterClass.OTHER, target.getClass(0x1F600));
+    }
 }

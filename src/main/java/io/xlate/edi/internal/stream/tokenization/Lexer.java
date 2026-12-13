@@ -69,7 +69,8 @@ public class Lexer {
 
     private CharsetDecoder decoder;
     private final boolean asciiCompatible;
-    private char[] readChar = new char[1];
+    /* Large enough for one code point: a supplementary character is a surrogate pair. */
+    private final char[] readChar = new char[2];
     private CharBuffer readCharBuf = CharBuffer.wrap(readChar);
     private ByteBuffer readByteBuf = ByteBuffer.allocate(4);
     private CharArraySequence elementHolder = new CharArraySequence();
@@ -197,7 +198,7 @@ public class Lexer {
 
         state = State.transition(state, dialect, clazz);
         if (LOGGER.isLoggable(Level.FINER)) {
-            LOGGER.finer(() -> String.format("%s + (%s, '%s', %s) -> %s", previous, Dialect.getStandard(dialect), (char) input, clazz, state));
+            LOGGER.finer(() -> String.format("%s + (%s, '%s', %s) -> %s", previous, Dialect.getStandard(dialect), new String(Character.toChars(input)), clazz, state));
         }
 
         switch (state) {
@@ -225,11 +226,11 @@ public class Lexer {
         case TRAILER_TRADACOMS_D:
         case ELEMENT_DATA:
         case TRAILER_ELEMENT_DATA:
-            buffer.put((char) input);
+            putCodePoint(buffer, input);
             break;
         case ELEMENT_INVALID_DATA:
             if (!characters.isIgnored(input)) {
-                buffer.put((char) input);
+                putCodePoint(buffer, input);
             }
             break;
         case HEADER_EDIFACT_UNB_1: // U - When UNA is present
@@ -250,21 +251,21 @@ public class Lexer {
             break;
         case HEADER_DATA:
         case HEADER_INVALID_DATA:
-            handleStateHeaderData((char) input);
+            handleStateHeaderData(input);
             eventsReady = dialectConfirmed(State.TAG_SEARCH);
             break;
         case HEADER_SEGMENT_BEGIN:
-            dialect.appendHeader((char) input);
+            appendHeader(input);
             openSegment();
             eventsReady = dialectConfirmed(State.ELEMENT_END);
             break;
         case HEADER_ELEMENT_END:
-            dialect.appendHeader((char) input);
+            appendHeader(input);
             handleElement();
             eventsReady = dialectConfirmed(State.ELEMENT_END);
             break;
         case HEADER_COMPONENT_END:
-            dialect.appendHeader((char) input);
+            appendHeader(input);
             handleComponent();
             eventsReady = dialectConfirmed(State.COMPONENT_END);
             break;
@@ -316,6 +317,11 @@ public class Lexer {
         }
     }
 
+    /**
+     * Reads the next character of the input and returns its code point, or -1
+     * at the end of the input. A supplementary character (above U+FFFF) is
+     * returned as a single code point.
+     */
     int readCharacter() throws IOException {
         int next = stream.read();
 
@@ -333,6 +339,8 @@ public class Lexer {
     /**
      * Decodes one character whose first byte is {@code next}, reading further
      * bytes as the charset requires.
+     *
+     * @return the code point of the decoded character, or -1 at end of input
      */
     private int decodeCharacter(int next) throws IOException {
         boolean endOfInput = false;
@@ -379,12 +387,37 @@ public class Lexer {
             return -1;
         }
 
-        return readChar[0];
+        return Character.codePointAt(readChar, 0, readCharBuf.position());
+    }
+
+    /**
+     * Append a code point to a buffer as one char, or as a surrogate pair when
+     * it is supplementary. Avoids allocating for each character.
+     */
+    static void putCodePoint(CharBuffer target, int codePoint) {
+        if (Character.isBmpCodePoint(codePoint)) {
+            target.put((char) codePoint);
+        } else {
+            target.put(Character.highSurrogate(codePoint));
+            target.put(Character.lowSurrogate(codePoint));
+        }
+    }
+
+    /**
+     * Append a code point to the dialect header, one char at a time.
+     */
+    private void appendHeader(int codePoint) {
+        if (Character.isBmpCodePoint(codePoint)) {
+            dialect.appendHeader((char) codePoint);
+        } else {
+            dialect.appendHeader(Character.highSurrogate(codePoint));
+            dialect.appendHeader(Character.lowSurrogate(codePoint));
+        }
     }
 
     void handleStateHeaderTag(int input) {
-        buffer.put((char) input);
-        dialect.appendHeader((char) input);
+        putCodePoint(buffer, input);
+        appendHeader(input);
     }
 
     void handleStateElementDataBinary() {
@@ -398,7 +431,7 @@ public class Lexer {
     }
 
     void handleStateInterchangeCandidate(int input) throws EDIException {
-        buffer.put((char) input);
+        putCodePoint(buffer, input);
         final char[] header = buffer.array();
         final int length = buffer.position();
         dialect = DialectFactory.getDialect(header, 0, length, location, characters);
@@ -409,8 +442,8 @@ public class Lexer {
         openSegment();
     }
 
-    void handleStateHeaderData(char input) throws EDIException {
-        dialect.appendHeader(input);
+    void handleStateHeaderData(int input) throws EDIException {
+        appendHeader(input);
 
         switch (characters.getClass(input)) {
         case SEGMENT_DELIMITER:
@@ -425,7 +458,7 @@ public class Lexer {
             break;
         default:
             if (!characters.isIgnored(input)) {
-                buffer.put(input);
+                putCodePoint(buffer, input);
             }
             break;
         }
@@ -463,7 +496,7 @@ public class Lexer {
         message.append(" (previous: ");
         message.append(previousState);
         message.append("); input: '");
-        message.append((char) input);
+        message.appendCodePoint(input);
         message.append('\'');
         return error(EDIException.INVALID_STATE, message);
     }

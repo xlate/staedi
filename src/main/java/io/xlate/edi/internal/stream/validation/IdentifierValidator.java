@@ -20,14 +20,12 @@ class IdentifierValidator extends AlphaNumericValidator {
                   CharSequence value,
                   List<EDIStreamValidationError> errors) {
 
-        validateLength(dialect, element, value.length(), errors);
+        super.validate(dialect, element, value, errors);
 
         Set<String> valueSet = element.getValueSet(dialect.getTransactionVersionString());
 
         if (!valueSet.isEmpty() && !valueSet.contains(value.toString())) {
             errors.add(EDIStreamValidationError.INVALID_CODE_VALUE);
-        } else {
-            validateCharacters(dialect, value, errors);
         }
     }
 }

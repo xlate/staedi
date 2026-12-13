@@ -9,7 +9,7 @@ import io.xlate.edi.internal.stream.tokenization.CharacterSet;
 class AlphaNumericValidator extends StringValidator {
 
     @Override
-    boolean isValidCharacter(CharacterSet characters, int character) {
-        return characters.isValid(character);
+    boolean isValidCharacter(CharacterSet characters, int codePoint) {
+        return characters.isValid(codePoint);
     }
 }

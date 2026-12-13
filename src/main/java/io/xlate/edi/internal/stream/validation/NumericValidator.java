@@ -59,7 +59,7 @@ class NumericValidator extends ElementValidator {
      * @return true of the value is a valid integer representation, otherwise false
      */
     int validate(Dialect dialect, CharSequence value) {
-        int length = value.length();
+        int length = characterLength(value);
         boolean invalid = false;
 
         for (int i = 0, m = length; i < m; i++) {
