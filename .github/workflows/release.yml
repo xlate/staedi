@@ -6,11 +6,18 @@ on:
     paths:
       - '.github/project.yml'
 
+permissions:
+  contents: read
+
 jobs:
   release:
     runs-on: ubuntu-latest
     name: release
     if: ${{ github.event.pull_request.merged == true }}
+    permissions:
+      contents: write       # milestone-release-action creates the GitHub release
+      issues: write         # milestone-release-action closes the milestone and creates the next one
+      pull-requests: read   # project-metadata-action lists the files changed by the PR
     env:
       GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
 
