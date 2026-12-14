@@ -45,7 +45,9 @@ public abstract class EDIInputFactory extends PropertySupport {
 
     /**
      * When set to false, enumerated code values of control structure elements
-     * will be ignore. Element size and type validation will still occur.
+     * will be ignored. Element size and type validation will still occur.
+     *
+     * Default value: true
      */
     public static final String EDI_VALIDATE_CONTROL_CODE_VALUES = "io.xlate.edi.stream.EDI_VALIDATE_CONTROL_CODE_VALUES";
 
@@ -53,6 +55,8 @@ public abstract class EDIInputFactory extends PropertySupport {
      * When set to true, XMLStreamReader instances created from an
      * EDIInputFactory will generate XMLNS attributes on the TRANSACTION element
      * in addition to the INTERCHANGE element.
+     *
+     * Default value: false
      */
     public static final String XML_DECLARE_TRANSACTION_XMLNS = "io.xlate.edi.stream.XML_DECLARE_TRANSACTION_XMLNS";
 
@@ -65,6 +69,8 @@ public abstract class EDIInputFactory extends PropertySupport {
      * The wrapper element will be in the {@link EDINamespaces#LOOPS LOOPS} XML
      * name space and the local name will be constructed as follows: <br>
      * {@code <Standard Name> + '-' + <Transaction Code> + '-' + <Transaction Version String>}
+     *
+     * Default value: false
      *
      * @since 1.16
      */
@@ -84,6 +90,8 @@ public abstract class EDIInputFactory extends PropertySupport {
      * When set to true, non-graphical, control characters will be ignored in
      * the EDI input stream. This includes characters ranging from 0x00 through
      * 0x1F and 0x7F.
+     *
+     * Default value: false
      *
      * @since 1.13
      */
