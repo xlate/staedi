@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.xml.namespace.NamespaceContext;
@@ -147,7 +148,9 @@ final class StaEDIXMLStreamReader implements XMLStreamReader {
     }
 
     private void enqueueEvent(int xmlEvent, QName element, QName standardName, boolean remember) {
-        LOGGER.finer(() -> "Enqueue XML event: " + xmlEvent + ", element: " + element);
+        if (LOGGER.isLoggable(Level.FINER)) {
+            LOGGER.finer(() -> "Enqueue XML event: " + xmlEvent + ", element: " + element);
+        }
         eventQueue.add(xmlEvent);
         elementQueue.add(element);
 
@@ -172,7 +175,9 @@ final class StaEDIXMLStreamReader implements XMLStreamReader {
     }
 
     private void enqueueEvent(EDIStreamEvent ediEvent) throws XMLStreamException {
-        LOGGER.finer(() -> "Enqueue EDI event: " + ediEvent);
+        if (LOGGER.isLoggable(Level.FINER)) {
+            LOGGER.finer(() -> "Enqueue EDI event: " + ediEvent);
+        }
         final QName name;
         cdataBuilder.setLength(0);
         cdata = null;

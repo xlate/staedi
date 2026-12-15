@@ -163,11 +163,18 @@ class UsageNode {
     }
 
     String getId() {
-        return withTypeOrElseGet(link, EDITypeImplementation.class, EDITypeImplementation::getId, link.getReferencedType()::getId);
+        // Plain instanceof: the helper form allocates lambdas and method references per call
+        if (link instanceof EDITypeImplementation) {
+            return ((EDITypeImplementation) link).getId();
+        }
+        return link.getReferencedType().getId();
     }
 
     EDISimpleType getSimpleType() {
-        return withTypeOrElseGet(link, EDISimpleType.class, EDISimpleType.class::cast, () -> (EDISimpleType) link.getReferencedType());
+        if (link instanceof EDISimpleType) {
+            return (EDISimpleType) link;
+        }
+        return (EDISimpleType) link.getReferencedType();
     }
 
     void validate(Dialect dialect, CharSequence value, List<EDIStreamValidationError> errors) {

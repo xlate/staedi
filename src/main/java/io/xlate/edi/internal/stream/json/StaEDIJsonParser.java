@@ -30,6 +30,7 @@ import java.util.Queue;
 import java.util.concurrent.Callable;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -255,7 +256,9 @@ abstract class StaEDIJsonParser<E extends Exception> implements Configurable {
     }
 
     void enqueueEvent(EDIStreamEvent ediEvent) throws E {
-        LOGGER.finer(() -> "Enqueue EDI event: " + ediEvent);
+        if (LOGGER.isLoggable(Level.FINER)) {
+            LOGGER.finer(() -> "Enqueue EDI event: " + ediEvent);
+        }
         currentNumber = null;
         currentValue = null;
         currentBinaryValue.reset();

@@ -42,6 +42,11 @@ class ElementType extends BasicType implements EDISimpleType {
     final Map<String, String> values;
     final List<Version> versions;
 
+    // Built once per instance so versioned lookups do not allocate a method reference per call
+    private final Supplier<Long> minLengthDefault = this::getMinLength;
+    private final Supplier<Long> maxLengthDefault = this::getMaxLength;
+    private final Supplier<Map<String, String>> valuesDefault = this::getValues;
+
     static class Version extends VersionedProperty {
         final Optional<Long> minLength;
         final Optional<Long> maxLength;
@@ -80,7 +85,9 @@ class ElementType extends BasicType implements EDISimpleType {
     }
 
     <T> T getVersionAttribute(String version, BiFunction<Version, ElementType, T> versionedSupplier, Supplier<T> defaultSupplier) {
-        for (Version ver : versions) {
+        // Indexed loop: the for-each form allocates an iterator on every call
+        for (int i = 0, n = versions.size(); i < n; i++) {
+            Version ver = versions.get(i);
             if (ver.appliesTo(version)) {
                 return versionedSupplier.apply(ver, this);
             }
@@ -137,7 +144,7 @@ class ElementType extends BasicType implements EDISimpleType {
 
     @Override
     public long getMinLength(String version) {
-        return getVersionAttribute(version, Version::getMinLength, this::getMinLength);
+        return getVersionAttribute(version, Version::getMinLength, minLengthDefault);
     }
 
     @Override
@@ -147,7 +154,7 @@ class ElementType extends BasicType implements EDISimpleType {
 
     @Override
     public long getMaxLength(String version) {
-        return getVersionAttribute(version, Version::getMaxLength, this::getMaxLength);
+        return getVersionAttribute(version, Version::getMaxLength, maxLengthDefault);
     }
 
     @Override
@@ -157,6 +164,6 @@ class ElementType extends BasicType implements EDISimpleType {
 
     @Override
     public Map<String, String> getValues(String version) {
-        return getVersionAttribute(version, Version::getValues, this::getValues);
+        return getVersionAttribute(version, Version::getValues, valuesDefault);
     }
 }
