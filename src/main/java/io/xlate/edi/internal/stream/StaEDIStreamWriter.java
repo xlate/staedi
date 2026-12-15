@@ -24,10 +24,9 @@ import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Deque;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -101,7 +100,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     private CharArraySequence elementHolder = new CharArraySequence();
 
     private final StreamEvent currentEvent = new StreamEvent();
-    private final Deque<StreamEvent> currentEventQueue = new LinkedList<>(Arrays.asList(currentEvent));
+    private final List<StreamEvent> currentEventQueue = Collections.singletonList(currentEvent);
 
     private char segmentTerminator;
     private char segmentTagTerminator;

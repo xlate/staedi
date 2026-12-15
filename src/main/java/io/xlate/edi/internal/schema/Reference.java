@@ -40,6 +40,10 @@ class Reference implements EDIReference {
     private final String title;
     private final String description;
 
+    // Built once per instance so versioned lookups do not allocate a method reference per call
+    private final Supplier<Integer> minOccursDefault = this::getMinOccurs;
+    private final Supplier<Integer> maxOccursDefault = this::getMaxOccurs;
+
     static class Version extends VersionedProperty {
         final Optional<Integer> minOccurs;
         final Optional<Integer> maxOccurs;
@@ -83,7 +87,9 @@ class Reference implements EDIReference {
     }
 
     <T> T getVersionAttribute(String version, BiFunction<Version, Reference, T> versionedSupplier, Supplier<T> defaultSupplier) {
-        for (Version ver : versions) {
+        // Indexed loop: the for-each form allocates an iterator on every call
+        for (int i = 0, n = versions.size(); i < n; i++) {
+            Version ver = versions.get(i);
             if (ver.appliesTo(version)) {
                 return versionedSupplier.apply(ver, this);
             }
@@ -131,12 +137,12 @@ class Reference implements EDIReference {
 
     @Override
     public int getMinOccurs(String version) {
-        return getVersionAttribute(version, Version::getMinOccurs, this::getMinOccurs);
+        return getVersionAttribute(version, Version::getMinOccurs, minOccursDefault);
     }
 
     @Override
     public int getMaxOccurs(String version) {
-        return getVersionAttribute(version, Version::getMaxOccurs, this::getMaxOccurs);
+        return getVersionAttribute(version, Version::getMaxOccurs, maxOccursDefault);
     }
 
     @Override

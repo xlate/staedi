@@ -40,10 +40,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Queue;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import io.xlate.edi.internal.schema.StaEDISchema;
@@ -91,7 +91,7 @@ public class Validator {
     private UsageNode correctSegment;
     private UsageNode composite;
     private UsageNode element;
-    private Queue<RevalidationNode> revalidationQueue = new LinkedList<>();
+    private Queue<RevalidationNode> revalidationQueue = new ArrayDeque<>();
 
     private boolean implSegmentSelected;
     private UsageNode implNode;
@@ -557,7 +557,7 @@ public class Validator {
     void countSegment(UsageNode node, CharSequence tag) {
         int count;
 
-        if ((count = count(node, EDIControlType.Type.SEGMENTS)) > 0) {
+        if ((count = count(node, EDIControlType.Type.SEGMENTS)) > 0 && LOGGER.isLoggable(Level.FINER)) {
             LOGGER.finer(() -> "Counted tag " + tag + " @ " + count + " towards " + node);
         }
     }
@@ -952,8 +952,8 @@ public class Validator {
         }
     }
 
-    public boolean selectImplementation(Deque<StreamEvent> eventQueue, ValidationEventHandler handler) {
-        StreamEvent currentEvent = eventQueue.getLast();
+    public boolean selectImplementation(List<StreamEvent> eventQueue, ValidationEventHandler handler) {
+        StreamEvent currentEvent = eventQueue.get(eventQueue.size() - 1);
 
         if (currentEvent.getType() != EDIStreamEvent.ELEMENT_DATA) {
             return false;
@@ -1084,7 +1084,7 @@ public class Validator {
      * @param count
      * @param implType
      */
-    static void updateEventReferences(Deque<StreamEvent> eventQueue, EDIReference implType, EDIReference implSeg) {
+    static void updateEventReferences(List<StreamEvent> eventQueue, EDIReference implType, EDIReference implSeg) {
         for (StreamEvent event : eventQueue) {
             switch (event.getType()) {
             case START_LOOP:
@@ -1356,6 +1356,11 @@ public class Validator {
     }
 
     public void validateVersionConstraints(Dialect dialect, ValidationEventHandler validationHandler, StringBuilder formattedValue) {
+        // Skip the iterator allocation on the common path where nothing is pending
+        if (revalidationQueue.isEmpty()) {
+            return;
+        }
+
         for (RevalidationNode entry : revalidationQueue) {
             if (entry.data != null) {
                 validateElementValue(dialect, entry.location, entry.standard, entry.impl, entry.data, formattedValue);

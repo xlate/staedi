@@ -20,7 +20,6 @@ import java.nio.CharBuffer;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Queue;
@@ -60,8 +59,7 @@ public class ProxyEventHandler implements EventHandler {
     private String segmentTag;
 
     private final Queue<StreamEvent> eventPool = new ArrayDeque<>();
-    // Use implementation to access as both Deque & List
-    private final LinkedList<StreamEvent> eventQueue = new LinkedList<>();
+    private final EventQueue eventQueue = new EventQueue();
 
     private final Deque<HierarchicalLevel> openLevels = new ArrayDeque<>();
 
@@ -135,14 +133,16 @@ public class ProxyEventHandler implements EventHandler {
     }
 
     public boolean additionalEventsRequired() {
-        if (eventQueue.peekFirst().getType() == EDIStreamEvent.START_TRANSACTION) {
+        StreamEvent first = eventQueue.peekFirst();
+
+        if (first != null && first.getType() == EDIStreamEvent.START_TRANSACTION) {
             /*
              * When the START_TRANSACTION event is next up in the queue, this will
              * signal to the reader to continue feeding the lexer until the end of the
              * transaction header segment so that all metadata (type and version) are
              * available _starting with_ the START_TRANSACTION.
              */
-            return eventQueue.peekLast().getType() != EDIStreamEvent.END_SEGMENT;
+            return eventQueue.getLast().getType() != EDIStreamEvent.END_SEGMENT;
         }
 
         return false;
