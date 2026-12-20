@@ -74,10 +74,19 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr merge "$PR_URL" --auto --squash
 
+      # GITHUB_TOKEN cannot see the xlate-admin team, so the review request uses the app's token.
+      - name: Create GitHub App token
+        id: app
+        if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type) }}
+        uses: actions/create-github-app-token@v3.5.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
       - name: Request review for major or unknown update
         if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type) }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
         run: |
@@ -96,24 +105,16 @@ jobs:
       pull-requests: write
 
     steps:
+      # GITHUB_TOKEN cannot see the xlate-admin team, so the review request uses the app's token.
+      - name: Create GitHub App token
+        id: app
+        uses: actions/create-github-app-token@v3.5.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
       - name: Request review from xlate-admin team
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr edit "$PR_URL" --add-reviewer xlate/xlate-admin
-
-      # Diagnostic: call the API directly and log the raw response, since gh pr edit hides it.
-      # Both calls run even if one fails, so the log shows the reason for each.
-      - name: Diagnose xlate-admin review request
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          echo "::group::POST requested_reviewers (team xlate-admin)"
-          gh api -i -X POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/requested_reviewers" \
-            -f 'team_reviewers[]=xlate-admin' || echo "POST exited with $?"
-          echo "::endgroup::"
-
-          echo "::group::GET team xlate-admin"
-          gh api -i "orgs/${GITHUB_REPOSITORY%%/*}/teams/xlate-admin" || echo "GET exited with $?"
-          echo "::endgroup::"
