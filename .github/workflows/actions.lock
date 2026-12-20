@@ -19,6 +19,9 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-java@v6.3.0'
         - 'github/codeql-action@v4.39.7'
+    '.github/workflows/pr-milestone.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'smallrye/project-metadata-action@main'
     '.github/workflows/pr-triage.yml':
         - 'dependabot/fetch-metadata@v2.5.0'
     '.github/workflows/pre-release.yml':

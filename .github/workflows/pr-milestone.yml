@@ -1,0 +1,53 @@
+name: PR Milestone
+
+# After a pull request is merged, set its milestone to the project's next release version
+# from .github/project.yml. A PR that already has a milestone keeps it.
+#
+# Runs on pull_request_target so the token can edit the PR. It never checks out or executes
+# PR code: the checkout uses the base branch and only reads project.yml.
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  milestone:
+    name: Set milestone
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Retrieve project metadata
+        id: projmeta
+        uses: smallrye/project-metadata-action@main
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          metadata-file-path: '.github/project.yml'
+
+      - name: Set PR milestone
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          NEXT_VERSION: ${{ steps.projmeta.outputs.next-version }}
+        run: |
+          # Milestones are named v<version>, e.g. v1.28.1; drop the -SNAPSHOT suffix.
+          TITLE="v${NEXT_VERSION%-SNAPSHOT}"
+          MILESTONE="$(gh pr view "$PR_URL" --json milestone --jq '.milestone.title // ""')"
+
+          if [ -z "$MILESTONE" ]; then
+            echo "Setting milestone to $TITLE"
+            gh pr edit "$PR_URL" --milestone "$TITLE"
+          else
+            echo "Milestone is already set to $MILESTONE and will not be modified"
+          fi
