@@ -95,8 +95,8 @@ jobs:
 
   review:
     name: Request review
-    # Runs for everyone except same-repo Dependabot PRs, which the dependabot job handles.
-    # Dependabot PRs from forks fall through to here.
+    # Runs for every PR except same-repo Dependabot PRs. Those are handled by the dependabot job,
+    # while Dependabot PRs from forks run here so they still get a review request.
     if: >-
       github.event.pull_request.user.login != 'dependabot[bot]' ||
       github.event.pull_request.head.repo.full_name != github.repository
