@@ -1,0 +1,69 @@
+name: PR Triage
+
+# Dependabot pull requests:
+#   - micro (patch) and minor updates are approved and queued for merge once required checks pass.
+#   - major updates request a review from the xlate/xlate-admin team.
+# Pull requests from anyone else request a review from the xlate/xlate-admin team.
+#
+# This runs on pull_request_target so the token has write access to pull requests, including
+# for Dependabot PRs and forks. It never checks out or executes pull request code; it only reads
+# PR metadata and calls the GitHub CLI.
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  dependabot:
+    name: Dependabot update
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v2.5.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only an explicit patch or minor update is approved. An unknown or empty update type falls
+      # through to the review request below.
+      - name: Approve and merge micro or minor update
+        if: contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+        run: |
+          echo "Approving $PR_URL ($UPDATE_TYPE)"
+          gh pr review "$PR_URL" --approve
+          gh pr merge "$PR_URL" --auto --squash
+
+      - name: Request review for major or unknown update
+        if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type) }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+        run: |
+          echo "Requesting review for $PR_URL ($UPDATE_TYPE)"
+          gh pr edit "$PR_URL" --add-reviewer xlate/xlate-admin
+
+  review:
+    name: Request review
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Request review from xlate-admin team
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr edit "$PR_URL" --add-reviewer xlate/xlate-admin
