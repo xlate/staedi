@@ -51,6 +51,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           metadata-file-path: '.github/project.yml'
+          local-file: 'true'
 
       - name: Set PR milestone
         env:
