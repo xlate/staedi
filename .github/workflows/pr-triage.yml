@@ -11,7 +11,10 @@ name: PR Triage
 
 on:
   pull_request_target:
-    types: [opened]
+    types:
+      - opened
+      - synchronize
+      - reopened
 
 permissions: {}
 
@@ -33,8 +36,25 @@ jobs:
 
       # Only an explicit patch or minor update is approved. An unknown or empty update type falls
       # through to the review request below.
-      - name: Approve and merge micro or minor update
+      - name: Read existing approval and auto-merge state
+        id: state
         if: contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          # The bot login appears as "github-actions" or "github-actions[bot]" depending on the API.
+          read -r approved auto < <(
+            gh pr view "$PR_URL" --json reviews,autoMergeRequest \
+              --jq '[
+                ([.reviews[] | select((.author.login | test("^github-actions(\\[bot\\])?$")) and .state == "APPROVED")] | length > 0),
+                (.autoMergeRequest != null)
+              ] | @tsv')
+          echo "approved=$approved" >> "$GITHUB_OUTPUT"
+          echo "auto_merge=$auto" >> "$GITHUB_OUTPUT"
+
+      - name: Approve micro or minor update
+        if: steps.state.outputs.approved == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
@@ -42,7 +62,13 @@ jobs:
         run: |
           echo "Approving $PR_URL ($UPDATE_TYPE)"
           gh pr review "$PR_URL" --approve
-          gh pr merge "$PR_URL" --auto --squash
+
+      - name: Enable auto-merge for micro or minor update
+        if: steps.state.outputs.auto_merge == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --auto --squash
 
       - name: Request review for major or unknown update
         if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type) }}
