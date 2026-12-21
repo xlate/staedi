@@ -80,8 +80,8 @@ jobs:
         if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type) }}
         uses: actions/create-github-app-token@v3.5.0
         with:
-          app-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.PR_TRIAGE_APP_ID }}
+          private-key: ${{ secrets.PR_TRIAGE_APP_PRIVATE_KEY }}
 
       - name: Request review for major or unknown update
         if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type) }}
