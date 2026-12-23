@@ -310,7 +310,7 @@ class StaEDIStreamReaderTest implements ConstantsTest {
         }
 
         assertEquals(expected, delimiters, "Unexpected delimiters");
-        assertArrayEquals(new EDIStreamValidationError[] { EDIStreamValidationError.UNEXPECTED_SEGMENT },
+        assertArrayEquals(new EDIStreamValidationError[] { EDIStreamValidationError.SEGMENT_NOT_IN_DEFINED_TRANSACTION_SET },
                           errors.toArray(new EDIStreamValidationError[errors.size()]));
         assertEquals(1, delimiterExceptions, "Unexpected exceptions");
     }
@@ -361,7 +361,7 @@ class StaEDIStreamReaderTest implements ConstantsTest {
         }
 
         assertEquals(expected, delimiters, "Unexpected delimiters");
-        assertArrayEquals(new EDIStreamValidationError[] { EDIStreamValidationError.UNEXPECTED_SEGMENT },
+        assertArrayEquals(new EDIStreamValidationError[] { EDIStreamValidationError.SEGMENT_NOT_IN_DEFINED_TRANSACTION_SET },
                           errors.toArray(new EDIStreamValidationError[errors.size()]));
         assertEquals(1, delimiterExceptions, "Unexpected exceptions");
     }
@@ -411,7 +411,7 @@ class StaEDIStreamReaderTest implements ConstantsTest {
         }
 
         assertEquals(expected, delimiters, "Unexpected delimiters");
-        assertArrayEquals(new EDIStreamValidationError[] { EDIStreamValidationError.UNEXPECTED_SEGMENT },
+        assertArrayEquals(new EDIStreamValidationError[] { EDIStreamValidationError.SEGMENT_NOT_IN_DEFINED_TRANSACTION_SET },
                           errors.toArray(new EDIStreamValidationError[errors.size()]));
         assertEquals(1, delimiterExceptions, "Unexpected exceptions");
     }

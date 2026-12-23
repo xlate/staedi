@@ -67,7 +67,7 @@ class StructureTypeTest {
         assertEquals("Interchange Acknowledgment", ta1reference.getTitle());
         assertNull(ta1reference.getDescription());
         assertNotNull(ta1reference.getReferencedType());
-        // Values set in common.xml
+        // Values set in v99999-common.xml
         assertEquals("Interchange Acknowledgment", ta1reference.getReferencedType().getTitle());
         assertEquals("To report the status of processing a received interchange header and trailer or the non-delivery by a network provider",
                      ta1reference.getReferencedType().getDescription());
