@@ -183,44 +183,6 @@
     </enumeration>
   </elementType>
 
-  <elementType name="I18" base="identifier" minLength="3" maxLength="3" title="Interchange Note Code">
-    <enumeration>
-      <value>000</value>
-      <value>001</value>
-      <value>002</value>
-      <value>003</value>
-      <value>004</value>
-      <value>005</value>
-      <value>006</value>
-      <value>007</value>
-      <value>008</value>
-      <value>009</value>
-      <value>010</value>
-      <value>011</value>
-      <value>012</value>
-      <value>013</value>
-      <value>014</value>
-      <value>015</value>
-      <value>016</value>
-      <value>017</value>
-      <value>018</value>
-      <value>019</value>
-      <value>020</value>
-      <value>021</value>
-      <value>022</value>
-      <value>023</value>
-      <value>024</value>
-      <value>025</value>
-      <value>026</value>
-      <value>027</value>
-      <value>028</value>
-      <value>029</value>
-      <value>030</value>
-      <value>031</value>
-      <value>032</value>
-    </enumeration>
-  </elementType>
-
   <elementType name="I34" base="identifier" title="Grade of Service Code">
     <enumeration>
       <value>0</value>
@@ -282,8 +244,6 @@
   <!-- Elements for ISX Segment (Interchange Syntax Extension) -->
   <elementType name="I69" base="string" minLength="1" maxLength="1" title="Release Character"/>
   <elementType name="I70" base="string" minLength="1" maxLength="15" title="Character Encoding"/>
-  <elementType name="I71" base="string" minLength="6" maxLength="6" title="X12 Version / Release Code"/>
-  <elementType name="I72" base="string" minLength="1" maxLength="6" title="Industry Identifier"/>
 
   <elementType name="E28" code="28" base="numeric" maxLength="9" title="Group Control Number"/>
   <elementType name="E96" code="96" base="numeric" maxLength="10" title="Number of Included Segments"/>
@@ -620,19 +580,6 @@
       <element type="I35" minOccurs="1"/>
       <element type="I36" minOccurs="1"/>
       <element type="I37" minOccurs="1"/>
-    </sequence>
-  </segmentType>
-
-  <segmentType name="ISX" title="Interchange Syntax Extension">
-    <sequence>
-      <element type="I69"/>
-      <element type="I70"/>
-      <element type="I71" maxOccurs="0">
-        <version minVersion="00801" maxVersion="99999" maxOccurs="1"/>
-      </element>
-      <element type="I72" maxOccurs="0">
-        <version minVersion="00801" maxVersion="99999" maxOccurs="1"/>
-      </element>
     </sequence>
   </segmentType>
 

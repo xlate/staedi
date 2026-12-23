@@ -43,7 +43,7 @@ class ValidatorTest {
         assertEquals(1, interchangeReference.getMinOccurs());
         assertEquals(1, interchangeReference.getMaxOccurs());
         // Title value specified in v00704.xml schema
-        assertEquals("X12 Interchange (minimum version 00704)", interchangeReference.getTitle());
+        assertEquals("X12 Interchange (minimum version 00801)", interchangeReference.getTitle());
         // No description specified in schema
         assertNull(interchangeReference.getDescription());
     }

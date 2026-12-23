@@ -16,7 +16,8 @@
 -->
 <schema xmlns="http://xlate.io/EDISchema/v4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://xlate.io/EDISchema/v4 https://www.xlate.io/EDISchema/EDISchema-v4.xsd">
 
-  <include schemaLocation="common.xml"/>
+  <include schemaLocation="v99999-common.xml"/>
+  <include schemaLocation="v00800-common.xml"/>
 
   <interchange header="ISA" trailer="IEA" title="X12 Interchange (minimum version 00402)" headerRefPosition="13" trailerRefPosition="2" trailerCountPosition="1" countType="controls">
     <sequence>

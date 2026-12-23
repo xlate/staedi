@@ -105,7 +105,7 @@ class ElementTypeTest {
         assertNull(i03reference.getTitle());
         assertNull(i03reference.getDescription());
         assertNotNull(i03reference.getReferencedType());
-        // Values set in common.xml
+        // Values set in v99999-common.xml
         assertEquals("Security Information Qualifier", i03reference.getReferencedType().getTitle());
         assertEquals("Code identifying the type of information in the Security Information", i03reference.getReferencedType().getDescription());
     }

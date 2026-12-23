@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="ISO-8859-1" standalone="yes"?>
+<!--
+  Copyright 2020 xlate.io LLC, http://www.xlate.io
+
+  Licensed under the Apache License, Version 2.0 (the "License"); you may not
+  use this file except in compliance with the License.  You may obtain a copy
+  of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+  WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.  See the
+  License for the specific language governing permissions and limitations under
+  the License.
+-->
+<schema xmlns="http://xlate.io/EDISchema/v4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://xlate.io/EDISchema/v4 https://www.xlate.io/EDISchema/EDISchema-v4.xsd">
+
+  <!-- Definitions common to interchange versions up to and including 00800 -->
+
+  <elementType name="I18" base="identifier" minLength="3" maxLength="3" title="Interchange Note Code">
+    <enumeration>
+      <value>000</value>
+      <value>001</value>
+      <value>002</value>
+      <value>003</value>
+      <value>004</value>
+      <value>005</value>
+      <value>006</value>
+      <value>007</value>
+      <value>008</value>
+      <value>009</value>
+      <value>010</value>
+      <value>011</value>
+      <value>012</value>
+      <value>013</value>
+      <value>014</value>
+      <value>015</value>
+      <value>016</value>
+      <value>017</value>
+      <value>018</value>
+      <value>019</value>
+      <value>020</value>
+      <value>021</value>
+      <value>022</value>
+      <value>023</value>
+      <value>024</value>
+      <value>025</value>
+      <value>026</value>
+      <value>027</value>
+      <value>028</value>
+      <value>029</value>
+      <value>030</value>
+      <value>031</value>
+      <value>032</value>
+    </enumeration>
+  </elementType>
+</schema>
