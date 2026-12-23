@@ -15,6 +15,7 @@
  ******************************************************************************/
 package io.xlate.edi.internal.schema;
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -56,6 +57,7 @@ public class StaEDISchemaFactory implements SchemaFactory {
         readerFactories.put(new QName(XMLNS_V4, SCHEMA_TAG), SchemaReaderV4::new);
 
         supportedProperties.add(SCHEMA_LOCATION_URL_CONTEXT);
+        supportedProperties.add(SchemaReaderSEF.TRANSACTION_SET_PROPERTY);
     }
 
     private final Map<String, Object> properties = new HashMap<>();
@@ -141,7 +143,13 @@ public class StaEDISchemaFactory implements SchemaFactory {
 
         try {
             LOGGER.fine(() -> "Creating schema from stream");
-            XMLStreamReader reader = FACTORY.createXMLStreamReader(stream);
+            InputStream buffered = new BufferedInputStream(stream);
+
+            if (isSEF(buffered)) {
+                return new SchemaReaderSEF(buffered, properties);
+            }
+
+            XMLStreamReader reader = FACTORY.createXMLStreamReader(buffered);
 
             reader.nextTag();
             schemaElement = reader.getName();
@@ -153,7 +161,20 @@ public class StaEDISchemaFactory implements SchemaFactory {
             throw unexpectedElement(schemaElement, reader);
         } catch (XMLStreamException e) {
             throw new EDISchemaException("Exception checking start of schema XML", e);
+        } catch (IOException e) {
+            throw new EDISchemaException("Exception checking schema format", e);
         }
+    }
+
+    /**
+     * A SEF file always begins with the period of its .VER or .INI record, which
+     * is never the start of an XML document.
+     */
+    private static boolean isSEF(InputStream stream) throws IOException {
+        stream.mark(1);
+        int first = stream.read();
+        stream.reset();
+        return first == '.';
     }
 
     private static EDISchemaException wrapped(StaEDISchemaReadException e) {
