@@ -456,6 +456,55 @@ class StaEDIStreamWriterTest {
         assertEquals("SEG*R1^R2~", stream.toString());
     }
 
+    private EDIStreamWriter startRepeatedElementTransaction(ByteArrayOutputStream stream) throws EDIStreamException, EDISchemaException {
+        EDIStreamWriter writer = EDIOutputFactory.newFactory().createEDIStreamWriter(stream);
+        SchemaFactory schemaFactory = SchemaFactory.newFactory();
+        writer.setControlSchema(schemaFactory.getControlSchema(Standards.X12, new String[] { "00501" }));
+        writer.setTransactionSchema(schemaFactory.createSchema(getClass().getResource("/x12/EDISchemaRepeatedElement.xml")));
+        writer.startInterchange();
+        writeHeader(writer);
+        write(writer, "GS", "FA", "ReceiverDept", "SenderDept", "20050812", "195335", "1", "X", "005010X230");
+        write(writer, "ST", "999", "0001");
+        writer.flush();
+        stream.reset();
+        return writer;
+    }
+
+    @Test
+    void testWriteRepeatElementValidatesOccurrenceAlone() throws EDIStreamException, EDISchemaException {
+        ByteArrayOutputStream stream = new ByteArrayOutputStream(4096);
+        EDIStreamWriter writer = startRepeatedElementTransaction(stream);
+
+        // Maximum length is 4: each occurrence is valid, both together are not
+        writer.writeStartSegment("REP");
+        writer.writeElement("ABC");
+        writer.writeRepeatElement()
+              .writeElementData("DEF")
+              .endElement();
+        writer.writeEndSegment();
+        writer.flush();
+
+        assertEquals("REP*ABC^DEF~", stream.toString());
+    }
+
+    @Test
+    void testWriteRepeatElementLongerThanPreviousOccurrence() throws EDIStreamException, EDISchemaException {
+        ByteArrayOutputStream stream = new ByteArrayOutputStream(4096);
+        EDIStreamWriter writer = startRepeatedElementTransaction(stream);
+
+        writer.writeStartSegment("REP");
+        writer.writeStartElement()
+              .writeElementData("A")
+              .endElement();
+        writer.writeRepeatElement()
+              .writeElementData("BCD")
+              .endElement();
+        writer.writeEndSegment();
+        writer.flush();
+
+        assertEquals("REP*A^BCD~", stream.toString());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void testWriteRepeatElementEmptyOccurrence(boolean truncateEmptyElements) throws EDIStreamException {
