@@ -623,6 +623,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         write(this.repetitionSeparator);
         level = LEVEL_ELEMENT;
         location.incrementElementOccurrence();
+        elementBuffer.clear();
         elementLength = 0;
         emptyComponents = 0;
         unterminatedComponent = false;
