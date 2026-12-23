@@ -1,0 +1,83 @@
+name: SonarCloud Fork PR
+
+# Scans pull requests from forks, which build without secrets in build.yml. Based on
+# https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/ci-based-analysis/github-actions-for-sonarcloud#analyzing-fork-pull-requests
+#
+# The fork controls its build output, so this workflow never checks out or runs fork code. It scans only
+# the fork's sources and build output from the artifact. PR details come from the GitHub API, and
+# everything else, including sonar-project.properties, comes from the default branch.
+
+on:
+  workflow_run:
+    workflows: [ Build ]
+    types: [ completed ]
+
+permissions: {}
+
+jobs:
+  analyze:
+    if: >-
+      github.repository == 'xlate/staedi' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.fork
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+
+    steps:
+      - name: Find pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          read -r number head base < <(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD" \
+            --jq '.[] | select(.head.sha == env.HEAD_SHA) | "\(.number) \(.head.ref) \(.base.ref)"') || true
+          if ! [[ "$number" =~ ^[0-9]+$ && "$head" =~ ^[A-Za-z0-9._/-]+$ && "$base" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "No open pull request at $HEAD_SHA with a safe branch name; nothing to scan"
+            exit 1
+          fi
+          printf 'number=%s\nhead=%s\nbase=%s\n' "$number" "$head" "$base" >> "$GITHUB_OUTPUT"
+
+      # Provides the trusted sonar-project.properties
+      - name: Checkout default branch
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download build output
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: build-output-${{ steps.pr.outputs.number }}
+          path: ${{ runner.temp }}/build-output
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      # The scanner uploads what it reads, so a symlink could expose runner files
+      - name: Check build output
+        run: |
+          bad=$(find "$RUNNER_TEMP/build-output" ! -type f ! -type d)
+          if [ -n "$bad" ]; then echo "Refusing to scan, unexpected files: $bad"; exit 1; fi
+
+      # Never replace this with a Maven build: that would run the fork's code with the token.
+      # project.settings makes the scanner ignore any sonar-project.properties in the artifact.
+      # The artifact has no git history, so SCM data is disabled.
+      - name: Run Sonar analysis
+        uses: SonarSource/sonarqube-scan-action@v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          projectBaseDir: ${{ runner.temp }}/build-output
+          args: >
+            -Dproject.settings=${{ github.workspace }}/sonar-project.properties
+            -Dsonar.pullrequest.key=${{ steps.pr.outputs.number }}
+            -Dsonar.pullrequest.branch=${{ steps.pr.outputs.head }}
+            -Dsonar.pullrequest.base=${{ steps.pr.outputs.base }}
+            -Dsonar.pullrequest.provider=github
+            -Dsonar.pullrequest.github.repository=${{ github.repository }}
+            -Dsonar.scm.revision=${{ github.event.workflow_run.head_sha }}
+            -Dsonar.scm.disabled=true

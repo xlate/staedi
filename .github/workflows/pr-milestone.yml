@@ -13,23 +13,6 @@ on:
 permissions: {}
 
 jobs:
-  # TEMPORARY DEBUG JOB: remove once the skip is explained.
-  debug:
-    name: Debug event
-    runs-on: ubuntu-latest
-    steps:
-      - name: Print event values
-        env:
-          EVENT_ACTION: ${{ github.event.action }}
-          MERGED: ${{ github.event.pull_request.merged }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_STATE: ${{ github.event.pull_request.state }}
-        run: |
-          echo "action=$EVENT_ACTION"
-          echo "merged=$MERGED"
-          echo "number=$PR_NUMBER"
-          echo "state=$PR_STATE"
-
   milestone:
     name: Set milestone
     if: github.event.pull_request.merged == true
