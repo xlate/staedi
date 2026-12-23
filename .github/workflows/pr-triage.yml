@@ -67,21 +67,22 @@ jobs:
           echo "Approving $PR_URL ($UPDATE_TYPE)"
           gh pr review "$PR_URL" --approve
 
-      - name: Enable auto-merge for micro or minor update
-        if: steps.state.outputs.auto_merge == 'false'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge "$PR_URL" --auto --squash
-
-      # GITHUB_TOKEN cannot see the xlate-admin team, so the review request uses the app's token.
+      # The app's token is used to enable auto-merge because a merge made with GITHUB_TOKEN does not
+      # trigger other workflows (PR Milestone, build, CodeQL), and to request reviews because
+      # GITHUB_TOKEN cannot see the xlate-admin team.
       - name: Create GitHub App token
         id: app
-        if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type) }}
         uses: actions/create-github-app-token@v3.5.0
         with:
           app-id: ${{ secrets.PR_TRIAGE_APP_ID }}
           private-key: ${{ secrets.PR_TRIAGE_APP_PRIVATE_KEY }}
+
+      - name: Enable auto-merge for micro or minor update
+        if: steps.state.outputs.auto_merge == 'false'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --auto --squash
 
       - name: Request review for major or unknown update
         if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type) }}
@@ -110,8 +111,8 @@ jobs:
         id: app
         uses: actions/create-github-app-token@v3.5.0
         with:
-          app-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.PR_TRIAGE_APP_ID }}
+          private-key: ${{ secrets.PR_TRIAGE_APP_PRIVATE_KEY }}
 
       - name: Request review from xlate-admin team
         env:

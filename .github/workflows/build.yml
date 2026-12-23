@@ -21,73 +21,110 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
-    strategy:
-      matrix:
-        java: [ 8, 11, 17, 21, 25 ]
-        os: [ ubuntu-latest, windows-latest ]
-    name: "Build with JDK ${{matrix.java}} on ${{ matrix.os }}"
-    runs-on: ${{ matrix.os }}
+    name: Build
+    runs-on: ubuntu-latest
 
     steps:
-      # Build the PR head, not the merge commit, so the sonar-inputs artifact matches the commit under review.
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          # Build the PR head, not the merge commit, so the analysis matches the commit under review.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0 # Sonar uses the history for blame and new-code detection
+          persist-credentials: false
+
+      # The last JDK listed is the default. The older JDKs are passed to the build step below.
+      - uses: $/.github/actions/setup-java
+        with:
+          java-version: |
+            8
+            11
+            17
+            21
+            25
+            27
+
+      ## Builds with the default JDK and repeats the tests on JDK 17-25 (java*-test profiles), then on JDK 11 and 8
+      - name: Build and test
+        run: |
+          mvn -B verify javadoc:javadoc \
+            "-Djava17.home=$JAVA_HOME_17_X64" \
+            "-Djava21.home=$JAVA_HOME_21_X64" \
+            "-Djava25.home=$JAVA_HOME_25_X64"
+
+          # Rerun only the tests with Maven on JDK 11 and 8. Their JDK-activated profiles select older test
+          # dependencies for these invocations alone, so they never reach the main build's classpath.
+          JAVA_HOME="$JAVA_HOME_11_X64" mvn -B surefire:test
+          JAVA_HOME="$JAVA_HOME_8_X64" mvn -B surefire:test
+
+      ## The scanner reads the test classpath from target/libs. Dependabot PRs are not analyzed.
+      - name: Save dependencies
+        if: github.actor != 'dependabot[bot]'
+        run: mvn -B -q dependency:copy-dependencies -DincludeScope=test -DoutputDirectory=target/libs
+
+      ## Pull requests from forks and Dependabot receive no secrets, so they are not analyzed here.
+      ## Same-repository branches can only be pushed by users who already have write access.
+      - name: Sonar analysis
+        if: >-
+          github.ref_type == 'branch' &&
+          github.repository == 'xlate/staedi' &&
+          github.actor != 'dependabot[bot]' &&
+          !github.event.pull_request.head.repo.fork
+        uses: SonarSource/sonarqube-scan-action@v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+      ## Fork PRs: save the build output for sonar-analysis.yml, which scans it with the token
+      - name: Save build output (forks)
+        if: github.event.pull_request.head.repo.fork
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: build-output-${{ github.event.pull_request.number }}
+          retention-days: 1
+          path: |
+            src/main/java
+            src/test/java
+            target/classes
+            target/test-classes
+            target/libs
+            target/surefire-reports
+            target/site/jacoco/jacoco.xml
+
+  build-windows:
+    name: Build (Windows)
+    runs-on: windows-latest
+
+    steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
-      - name: Setup JDK ${{matrix.java}}
-        uses: actions/setup-java@v6.3.0
+      - uses: $/.github/actions/setup-java
         with:
-          distribution: 'temurin'
-          java-version: ${{matrix.java}}
-          mvn-repositories: |
-            gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
-          mvn-plugin-repositories: |
-            gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
-          mvn-repositories-prioritize-central: false
+          java-version: |
+            8
+            11
+            17
+            21
+            25
+            27
 
-      - name: Setup Maven Cache
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.m2/repository
-          key: m2-repository-${{ hashFiles('**/pom.xml') }}
+      - name: Build and test
+        run: |
+          mvn -B verify javadoc:javadoc \
+            "-Djava17.home=$JAVA_HOME_17_X64" \
+            "-Djava21.home=$JAVA_HOME_21_X64" \
+            "-Djava25.home=$JAVA_HOME_25_X64"
 
-      - name: Maven Build
-        run: mvn -B verify
-
-      # Pull requests only: keep the analysis inputs for sonar-pr.yml, which scans reviewed PRs on demand.
-      - name: Collect Sonar Inputs
-        if: github.event_name == 'pull_request' && matrix.java == 21 && matrix.os == 'ubuntu-latest'
-        uses: $/.github/actions/sonar-collect
-        with:
-          retention-days: 7
-
-  javadoc:
-    runs-on: ubuntu-latest
-    name: Verify JavaDocs
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-
-      - name: Setup JDK
-        uses: actions/setup-java@v6.3.0
-        with:
-          distribution: 'temurin'
-          java-version: 21
-          mvn-repositories: |
-            gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
-          mvn-plugin-repositories: |
-            gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
-          mvn-repositories-prioritize-central: false
-
-      - name: Setup Maven Cache
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.m2/repository
-          key: m2-repository-${{ hashFiles('**/pom.xml') }}
-
-      - name: Generate JavaDocs
-        run: mvn -B package javadoc:javadoc -DskipTests
+          # Rerun only the tests with Maven on JDK 11 and 8. Their JDK-activated profiles select older test
+          # dependencies for these invocations alone, so they never reach the main build's classpath.
+          JAVA_HOME="$JAVA_HOME_11_X64" mvn -B surefire:test
+          JAVA_HOME="$JAVA_HOME_8_X64" mvn -B surefire:test

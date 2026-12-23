@@ -25,22 +25,13 @@ jobs:
         # a pull request then we can checkout the head.
         fetch-depth: 2
 
-    - name: Setup JDK 21
-      uses: actions/setup-java@v6.3.0
-      with:
-        distribution: 'temurin'
-        java-version: 21
-        mvn-repositories: |
-          gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
-        mvn-plugin-repositories: |
-          gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
-        mvn-repositories-prioritize-central: false
+    # If this run was triggered by a pull request event, then checkout
+    # the head of the pull request instead of the merge commit.
+    - run: git checkout HEAD^2
+      if: ${{ github.event_name == 'pull_request' }}
 
-    - name: Setup Maven Cache
-      uses: actions/cache@v6.1.0
-      with:
-        path: ~/.m2/repository
-        key: m2-repository-${{ hashFiles('**/pom.xml') }}
+    - name: Setup JDK 21
+      uses: $/.github/actions/setup-java
 
     # Initializes the CodeQL tools for scanning.
     - name: Initialize CodeQL

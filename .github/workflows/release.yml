@@ -47,12 +47,7 @@ jobs:
           mvn-plugin-repositories: |
             gcs:https://maven-central.storage-download.googleapis.com/maven2/:false
           mvn-repositories-prioritize-central: false
-
-      - name: Setup Maven Cache
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.m2/repository
-          key: m2-repository-${{ hashFiles('**/pom.xml') }}
+          cache: maven
 
       - name: maven release ${{ steps.metadata.outputs.current-version }}
         env:

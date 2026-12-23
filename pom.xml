@@ -43,11 +43,6 @@
     <maven.compiler.release>8</maven.compiler.release>
     <javadoc.release>11</javadoc.release>
 
-    <!-- Sonar settings -->
-    <sonar.projectKey>xlate_staedi</sonar.projectKey>
-    <sonar.host.url>https://sonarcloud.io</sonar.host.url>
-    <sonar.organization>xlate</sonar.organization>
-
     <version.jakarta.xml.bind.api>4.0.6</version.jakarta.xml.bind.api>
     <version.jakarta.json.api>2.1.3</version.jakarta.json.api>
     <version.javax.json.api>1.1.4</version.javax.json.api>
@@ -406,6 +401,95 @@
   </dependencies>
 
   <profiles>
+    <!-- Run the tests again on Java 17 when -Djava17.home=<JDK 17 path> is given -->
+    <profile>
+      <id>java17-test</id>
+      <activation>
+        <property>
+          <name>java17.home</name>
+        </property>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>java17-test</id>
+                <goals>
+                  <goal>test</goal>
+                </goals>
+                <configuration>
+                  <jvm>${java17.home}/bin/java</jvm>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+
+    <!-- Run the tests again on Java 21 when -Djava21.home=<JDK 21 path> is given -->
+    <profile>
+      <id>java21-test</id>
+      <activation>
+        <property>
+          <name>java21.home</name>
+        </property>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>java21-test</id>
+                <goals>
+                  <goal>test</goal>
+                </goals>
+                <configuration>
+                  <jvm>${java21.home}/bin/java</jvm>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+
+    <!-- Run the tests again on Java 25 when -Djava25.home=<JDK 25 path> is given -->
+    <profile>
+      <id>java25-test</id>
+      <activation>
+        <property>
+          <name>java25.home</name>
+        </property>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>java25-test</id>
+                <goals>
+                  <goal>test</goal>
+                </goals>
+                <configuration>
+                  <jvm>${java25.home}/bin/java</jvm>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+
+    <!-- Test dependency versions that still run on older JDKs. Active when Maven runs on such a JDK, as in
+         CI's test-only runs on JDK 8 and 11 that follow the main build. -->
     <profile>
       <id>legacy</id>
       <activation>
