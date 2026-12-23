@@ -39,7 +39,7 @@ jobs:
           fetch-depth: 0 # Sonar uses the history for blame and new-code detection
           persist-credentials: false
 
-      # The last JDK listed is the default. Each older JDK is given below as a java<N>.home property.
+      # The last JDK listed is the default. The older JDKs are passed to the build step below.
       - uses: $/.github/actions/setup-java
         with:
           java-version: |
@@ -50,15 +50,18 @@ jobs:
             25
             27
 
-      ## Builds with the default JDK, then repeats the tests on each older JDK (java*-test profiles)
+      ## Builds with the default JDK and repeats the tests on JDK 17-25 (java*-test profiles), then on JDK 11 and 8
       - name: Build and test
-        run: >-
-          mvn -B verify javadoc:javadoc
-          "-Djava8.home=$JAVA_HOME_8_X64"
-          "-Djava11.home=$JAVA_HOME_11_X64"
-          "-Djava17.home=$JAVA_HOME_17_X64"
-          "-Djava21.home=$JAVA_HOME_21_X64"
-          "-Djava25.home=$JAVA_HOME_25_X64"
+        run: |
+          mvn -B verify javadoc:javadoc \
+            "-Djava17.home=$JAVA_HOME_17_X64" \
+            "-Djava21.home=$JAVA_HOME_21_X64" \
+            "-Djava25.home=$JAVA_HOME_25_X64"
+
+          # Rerun only the tests with Maven on JDK 11 and 8. Their JDK-activated profiles select older test
+          # dependencies for these invocations alone, so they never reach the main build's classpath.
+          JAVA_HOME="$JAVA_HOME_11_X64" mvn -B surefire:test
+          JAVA_HOME="$JAVA_HOME_8_X64" mvn -B surefire:test
 
       ## The scanner reads the test classpath from target/libs. Dependabot PRs are not analyzed.
       - name: Save dependencies
@@ -115,10 +118,13 @@ jobs:
             27
 
       - name: Build and test
-        run: >-
-          mvn -B verify javadoc:javadoc
-          "-Djava8.home=$JAVA_HOME_8_X64"
-          "-Djava11.home=$JAVA_HOME_11_X64"
-          "-Djava17.home=$JAVA_HOME_17_X64"
-          "-Djava21.home=$JAVA_HOME_21_X64"
-          "-Djava25.home=$JAVA_HOME_25_X64"
+        run: |
+          mvn -B verify javadoc:javadoc \
+            "-Djava17.home=$JAVA_HOME_17_X64" \
+            "-Djava21.home=$JAVA_HOME_21_X64" \
+            "-Djava25.home=$JAVA_HOME_25_X64"
+
+          # Rerun only the tests with Maven on JDK 11 and 8. Their JDK-activated profiles select older test
+          # dependencies for these invocations alone, so they never reach the main build's classpath.
+          JAVA_HOME="$JAVA_HOME_11_X64" mvn -B surefire:test
+          JAVA_HOME="$JAVA_HOME_8_X64" mvn -B surefire:test

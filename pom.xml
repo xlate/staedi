@@ -401,77 +401,6 @@
   </dependencies>
 
   <profiles>
-    <!-- Run the tests again on Java 8 when -Djava8.home=<JDK 8 path> is given. JUnit 6, Mockito 5 and
-         Jakarta XML Bind 4 do not run on Java 8, so the legacy versions are used for the whole build. -->
-    <profile>
-      <id>java8-test</id>
-      <activation>
-        <property>
-          <name>java8.home</name>
-        </property>
-      </activation>
-      <properties>
-        <version.jakarta.json.api>2.0.1</version.jakarta.json.api>
-        <version.parsson>1.0.2</version.parsson>
-        <version.jakarta.xml.bind.api>3.0.1</version.jakarta.xml.bind.api>
-        <version.jaxb-runtime>3.0.2</version.jaxb-runtime>
-        <version.mockito-core>4.11.0</version.mockito-core>
-        <version.junit-jupiter>5.13.4</version.junit-jupiter>
-      </properties>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-surefire-plugin</artifactId>
-            <executions>
-              <execution>
-                <id>java8-test</id>
-                <goals>
-                  <goal>test</goal>
-                </goals>
-                <configuration>
-                  <jvm>${java8.home}/bin/java</jvm>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-
-    <!-- Run the tests again on Java 11 when -Djava11.home=<JDK 11 path> is given -->
-    <profile>
-      <id>java11-test</id>
-      <activation>
-        <property>
-          <name>java11.home</name>
-        </property>
-      </activation>
-      <properties>
-        <!-- JUnit 6 requires Java 17 -->
-        <version.junit-jupiter>5.13.4</version.junit-jupiter>
-      </properties>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-surefire-plugin</artifactId>
-            <executions>
-              <execution>
-                <id>java11-test</id>
-                <goals>
-                  <goal>test</goal>
-                </goals>
-                <configuration>
-                  <jvm>${java11.home}/bin/java</jvm>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-
     <!-- Run the tests again on Java 17 when -Djava17.home=<JDK 17 path> is given -->
     <profile>
       <id>java17-test</id>
@@ -559,6 +488,8 @@
       </build>
     </profile>
 
+    <!-- Test dependency versions that still run on older JDKs. Active when Maven runs on such a JDK, as in
+         CI's test-only runs on JDK 8 and 11 that follow the main build. -->
     <profile>
       <id>legacy</id>
       <activation>
