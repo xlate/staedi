@@ -20,7 +20,7 @@ Add the dependency to your Maven project:
 <dependency>
   <groupId>io.xlate</groupId>
   <artifactId>staedi</artifactId>
-  <version>1.28.0</version>
+  <version>1.28.1</version>
 </dependency>
 ```
 
