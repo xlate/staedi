@@ -33,9 +33,9 @@ import io.xlate.edi.schema.implementation.EDITypeImplementation;
  *
  * Alternate definitions of the same loop or segment are merged to form the
  * standard structure. When the file is an implementation guideline, its user
- * requirements, masks, and code sets form the implementation. Changed element
- * lengths, value lists, and semantic rules are not enforced, and a warning is
- * logged when a file contains them.
+ * requirements, masks, and code sets form the implementation. Value lists and
+ * semantic rules are not enforced, and a warning is logged when a file contains
+ * them.
  */
 class SchemaReaderSEF implements SchemaReader {
 
@@ -64,6 +64,7 @@ class SchemaReaderSEF implements SchemaReader {
     private final Set<String> ignored = new TreeSet<>();
     private final Set<String> loopIds = new HashSet<>();
     private final Map<String, SEFStructure> definitions = new HashMap<>();
+    private final Map<String, SEFElement> elements = new HashMap<>();
     private final Map<String, SEFCodes> codes = new HashMap<>();
     private String agency = "";
     private boolean loopSequence = false;
@@ -212,6 +213,7 @@ class SchemaReaderSEF implements SchemaReader {
 
     private void readTransaction() {
         List<SEFNode> nodes = SEFNode.flattenHierarchy(readNodes(sections.get(SETS).get(transactionSet)));
+        allowGuideline(nodes);
         List<EDIReference> references = new ArrayList<>();
         SEFStandardNode.merge(nodes).forEach(node -> references.add(buildStandard(node)));
 
@@ -226,6 +228,7 @@ class SchemaReaderSEF implements SchemaReader {
 
         SEFImplementationBuilder builder = new SEFImplementationBuilder(transactionSet,
                                                                         this::getStructure,
+                                                                        elements::get,
                                                                         this::getCodes,
                                                                         ignored);
         List<EDITypeImplementation> sequence = builder.buildSequence(nodes);
@@ -236,6 +239,43 @@ class SchemaReaderSEF implements SchemaReader {
                                                                  sequence);
             implementation.setStandardReference(new Reference(standard, 1, 1));
             types.put(StaEDISchema.IMPLEMENTATION_ID, implementation);
+        }
+    }
+
+    /**
+     * A type in the standard is shared by every location using it. Before the
+     * standard is built, extend the definitions to allow what the guideline
+     * allows at any location. The implementation has the limits of each.
+     */
+    private void allowGuideline(List<SEFNode> nodes) {
+        for (SEFNode node : nodes) {
+            if (node.isUsed()) {
+                if (node.loop) {
+                    allowGuideline(node.children);
+                } else {
+                    allowGuideline(getDefinition(SEGS, node.tag, node.record), node.mask, node.record);
+                }
+            }
+        }
+    }
+
+    private void allowGuideline(SEFStructure structure, int maskNumber, SEFRecord referrer) {
+        List<SEFStructure.MaskEntry> mask = structure.getMask(maskNumber, referrer);
+
+        for (int i = 0; i < structure.entries.size(); i++) {
+            SEFStructure.Entry entry = structure.entries.get(i);
+            SEFStructure.Entry used = mask != null ? entry.withMask(mask.get(i)) : entry;
+            entry.standardMinOccurs = Math.min(entry.standardMinOccurs, used.minOccurs);
+
+            if (used.isUsed()) {
+                entry.standardMaxOccurs = Math.max(entry.standardMaxOccurs, used.maxOccurs);
+
+                if (entry.composite) {
+                    allowGuideline(getDefinition(COMS, entry.id, structure.record), used.mask, structure.record);
+                } else {
+                    getElementDefinition(entry.id, structure.record).allow(used.minLength, used.maxLength);
+                }
+            }
         }
     }
 
@@ -432,7 +472,7 @@ class SchemaReaderSEF implements SchemaReader {
                 target = readStructure(COMS, entry.id, EDIType.Type.COMPOSITE, definition.record);
             }
 
-            references.add(reference(target, entry.minOccurs, entry.maxOccurs));
+            references.add(reference(target, entry.standardMinOccurs, entry.standardMaxOccurs));
         }
 
         StructureType structure = new StructureType(id, type, id, references, definition.syntaxRules, null, null);
@@ -499,12 +539,13 @@ class SchemaReaderSEF implements SchemaReader {
         entry.ordinal = in.accept('@') ? in.readNumber() : 0;
 
         if (in.accept(';')) {
-            in.readUntil(",]");
-            entry.lengthChanged = true;
+            entry.setLengths(in.readUntil(",]"), in);
         }
 
         entry.minOccurs = readRequirement(in);
         entry.maxOccurs = in.accept(',') ? in.readMaximum() : 1;
+        entry.standardMinOccurs = entry.minOccurs;
+        entry.standardMaxOccurs = entry.maxOccurs;
         in.require(']');
         return entry;
     }
@@ -606,18 +647,9 @@ class SchemaReaderSEF implements SchemaReader {
             return types.get(typeId);
         }
 
-        SEFRecord in = requireDefinition(ELMS, id, referrer);
-        String typeCode = in.readName(",");
-        in.require(',');
-        int minLength = in.readNumber();
-        in.require(',');
-        int maxLength = in.readNumber();
-
-        if (maxLength == 0) {
-            maxLength = SEFRecord.UNLIMITED;
-        }
-
-        Base base = elementBase(typeCode, in);
+        SEFElement definition = getElementDefinition(id, referrer);
+        String typeCode = definition.typeCode;
+        Base base = elementBase(typeCode, sections.get(ELMS).get(id));
         int scale = -1;
 
         if (base == Base.NUMERIC) {
@@ -629,14 +661,25 @@ class SchemaReaderSEF implements SchemaReader {
                                               scale,
                                               id,
                                               id.matches("\\d{1,9}") ? Integer.parseInt(id) : -1,
-                                              minLength,
-                                              maxLength,
+                                              definition.standardMinLength,
+                                              definition.standardMaxLength,
                                               getCodes(id).getStandardValues(),
                                               Collections.emptyList(),
                                               null,
                                               null);
         types.put(typeId, element);
         return element;
+    }
+
+    private SEFElement getElementDefinition(String id, SEFRecord referrer) {
+        SEFElement definition = elements.get(id);
+
+        if (definition == null) {
+            definition = new SEFElement(requireDefinition(ELMS, id, referrer));
+            elements.put(id, definition);
+        }
+
+        return definition;
     }
 
     private Base elementBase(String typeCode, SEFRecord in) {
