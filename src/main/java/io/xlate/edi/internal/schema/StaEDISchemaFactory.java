@@ -61,14 +61,18 @@ public class StaEDISchemaFactory implements SchemaFactory {
         readerFactories.put(new QName(XMLNS_V4, SCHEMA_TAG), SchemaReaderV4::new);
 
         supportedProperties.add(SCHEMA_LOCATION_URL_CONTEXT);
-        supportedProperties.add(SchemaReaderSEF.TRANSACTION_SET_PROPERTY);
     }
 
     private final Map<String, Object> properties = new HashMap<>();
 
     @Override
     public Schema createSchema(InputStream stream) throws EDISchemaException {
-        Map<String, EDIType> types = readSchemaTypes(stream, properties, true);
+        return createSchema(stream, null);
+    }
+
+    @Override
+    public Schema createSchema(InputStream stream, String transactionType) throws EDISchemaException {
+        Map<String, EDIType> types = readSchemaTypes(stream, transactionType, properties, true);
 
         StaEDISchema schema = new StaEDISchema(StaEDISchema.INTERCHANGE_ID,
                                                StaEDISchema.TRANSACTION_ID,
@@ -83,10 +87,15 @@ public class StaEDISchemaFactory implements SchemaFactory {
 
     @Override
     public Schema createSchema(URL location) throws EDISchemaException {
+        return createSchema(location, null);
+    }
+
+    @Override
+    public Schema createSchema(URL location, String transactionType) throws EDISchemaException {
         LOGGER.fine(() -> "Creating schema from URL: " + location);
 
         try (InputStream stream = location.openStream()) {
-            return createSchema(stream);
+            return createSchema(stream, transactionType);
         } catch (IOException e) {
             throw new EDISchemaException("Unable to read URL stream", e);
         }
@@ -128,21 +137,24 @@ public class StaEDISchemaFactory implements SchemaFactory {
         LOGGER.fine(() -> "Reading schema from URL: " + location);
 
         try (InputStream stream = location.openStream()) {
-            return readSchemaTypes(stream, properties, false);
+            return readSchemaTypes(stream, null, properties, false);
         } catch (IOException e) {
             throw new EDISchemaException("Unable to read URL stream", e);
         }
     }
 
-    static Map<String, EDIType> readSchemaTypes(InputStream stream, Map<String, Object> properties, boolean setReferences) throws EDISchemaException {
+    static Map<String, EDIType> readSchemaTypes(InputStream stream,
+                                                String transactionType,
+                                                Map<String, Object> properties,
+                                                boolean setReferences) throws EDISchemaException {
         try {
-            return getReader(stream, properties).readTypes(setReferences);
+            return getReader(stream, transactionType, properties).readTypes(setReferences);
         } catch (StaEDISchemaReadException e) {
             throw wrapped(e);
         }
     }
 
-    private static SchemaReader getReader(InputStream stream, Map<String, Object> properties) throws EDISchemaException {
+    private static SchemaReader getReader(InputStream stream, String transactionType, Map<String, Object> properties) throws EDISchemaException {
         QName schemaElement;
 
         try {
@@ -150,7 +162,7 @@ public class StaEDISchemaFactory implements SchemaFactory {
             InputStream buffered = new BufferedInputStream(stream);
 
             if (isSEF(buffered)) {
-                return new SchemaReaderSEF(buffered, properties);
+                return new SchemaReaderSEF(buffered, transactionType);
             }
 
             XMLStreamReader reader = FACTORY.createXMLStreamReader(buffered);

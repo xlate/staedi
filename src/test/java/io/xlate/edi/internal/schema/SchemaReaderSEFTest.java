@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -128,12 +129,26 @@ class SchemaReaderSEFTest {
         assertTrue(assertThrows(EDISchemaException.class, () -> read(sef)).getMessage().contains("[100, 200]"));
 
         SchemaFactory factory = SchemaFactory.newFactory();
-        factory.setProperty(SchemaReaderSEF.TRANSACTION_SET_PROPERTY, "200");
         // The last definition takes precedence
-        assertEquals(Arrays.asList("BBB:1:2"), describe(factory.createSchema(stream(sef)).getStandard()));
+        assertEquals(Arrays.asList("BBB:1:2"), describe(factory.createSchema(stream(sef), "200").getStandard()));
 
-        factory.setProperty(SchemaReaderSEF.TRANSACTION_SET_PROPERTY, "300");
-        assertThrows(EDISchemaException.class, () -> factory.createSchema(stream(sef)));
+        EDISchemaException thrown = assertThrows(EDISchemaException.class, () -> factory.createSchema(stream(sef), "300"));
+        assertTrue(thrown.getMessage().contains("does not define transaction type [300], available: [100, 200]"));
+    }
+
+    @Test
+    void testTransactionTypeWithLocation() throws Exception {
+        SchemaFactory factory = SchemaFactory.newFactory();
+        URL location = getClass().getResource("/sef/850-minimal.sef");
+        assertEquals(factory.createSchema(location), factory.createSchema(location, "850"));
+        assertThrows(EDISchemaException.class, () -> factory.createSchema(location, "810"));
+    }
+
+    @Test
+    void testTransactionTypeIgnoredForXML() throws Exception {
+        SchemaFactory factory = SchemaFactory.newFactory();
+        URL location = getClass().getResource("/x12/EDISchema997.xml");
+        assertEquals(factory.createSchema(location), factory.createSchema(location, "850"));
     }
 
     @Test
@@ -362,8 +377,7 @@ class SchemaReaderSEFTest {
                 // Continue to the transaction
             }
 
-            factory.setProperty(SchemaReaderSEF.TRANSACTION_SET_PROPERTY, reader.getTransactionType());
-            reader.setTransactionSchema(factory.createSchema(stream(sef)));
+            reader.setTransactionSchema(factory.createSchema(stream(sef), reader.getTransactionType()));
 
             while (reader.hasNext()) {
                 assertFalse(reader.next().isError());
