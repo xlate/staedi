@@ -13,7 +13,7 @@ class SEFStructure {
     private static final String MASK_SYMBOLS = ".#@!$-&+";
 
     final String id;
-    final SEFRecord record;
+    final SEFRecord source;
     final List<Entry> entries = new ArrayList<>();
     final List<EDISyntaxRule> syntaxRules = new ArrayList<>(2);
     final List<List<MaskEntry>> masks = new ArrayList<>(2);
@@ -106,9 +106,9 @@ class SEFStructure {
         }
     }
 
-    SEFStructure(String id, SEFRecord record) {
+    SEFStructure(String id, SEFRecord source) {
         this.id = id;
-        this.record = record;
+        this.source = source;
     }
 
     /**

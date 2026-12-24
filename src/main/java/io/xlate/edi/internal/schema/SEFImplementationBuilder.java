@@ -54,15 +54,18 @@ class SEFImplementationBuilder {
     List<EDITypeImplementation> buildSequence(List<SEFNode> nodes) {
         List<EDITypeImplementation> sequence = new ArrayList<>(nodes.size());
 
-        for (int start = 0, end; start < nodes.size(); start = end) {
+        int start = 0;
+
+        while (start < nodes.size()) {
             SEFStandardNode standard = nodes.get(start).getStandard();
-            end = start + 1;
+            int end = start + 1;
 
             while (end < nodes.size() && nodes.get(end).getStandard() == standard) {
                 end++;
             }
 
             sequence.addAll(buildAlternates(nodes.subList(start, end), standard.reference));
+            start = end;
         }
 
         return sequence;
@@ -156,7 +159,7 @@ class SEFImplementationBuilder {
         String inTransaction = transactionSet + '/' + segment.ordinal + "///";
         String inSegment = "//" + segment.tag + "//";
 
-        return buildElements(type, structure, segment.mask, segment.record, new String[] { inTransaction, inSegment });
+        return buildElements(type, structure, segment.mask, segment.source, new String[] { inTransaction, inSegment });
     }
 
     /**
@@ -185,7 +188,7 @@ class SEFImplementationBuilder {
                                       mask != null ? mask.get(i) : null,
                                       type.getReferences().get(i),
                                       i + 1,
-                                      structure.record,
+                                      structure.source,
                                       prefixes));
         }
 

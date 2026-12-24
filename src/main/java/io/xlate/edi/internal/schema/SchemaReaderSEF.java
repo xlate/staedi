@@ -5,11 +5,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -49,13 +47,6 @@ class SchemaReaderSEF implements SchemaReader {
     private static final Set<String> DEFINITION_SECTIONS = new HashSet<>(Arrays.asList(SETS, SEGS, COMS, ELMS, CODES));
     private static final Set<String> RULE_SECTIONS = new HashSet<>(Arrays.asList(".VALREFS", ".SEMREFS"));
 
-    // Defined by the control schema
-    private static final Set<String> CONTROL_SEGMENTS = new HashSet<>(Arrays.asList("ST", "SE", "UNH", "UNT"));
-    private static final int DEFAULT_INCREMENT = 10;
-
-    private static final String USER_REQUIREMENTS = ".!$-&";
-    private static final String REQUIREMENTS = "MOFCX";
-
     private final InputStream stream;
     private final String transactionType;
 
@@ -65,7 +56,10 @@ class SchemaReaderSEF implements SchemaReader {
     private final Set<String> loopIds = new HashSet<>();
     private final Map<String, SEFStructure> definitions = new HashMap<>();
     private final Map<String, SEFElement> elements = new HashMap<>();
-    private final Map<String, SEFCodes> codes = new HashMap<>();
+    private final Map<String, SEFCodes> codeSets = new HashMap<>();
+    /** Name of the section being read */
+    private String section;
+    private boolean initialized = false;
     private String agency = "";
     private boolean loopSequence = false;
     private String transactionSet;
@@ -109,8 +103,6 @@ class SchemaReaderSEF implements SchemaReader {
 
     private void readSections() throws IOException {
         BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.ISO_8859_1));
-        String section = null;
-        boolean initialized = false;
         int number = 0;
         String line;
 
@@ -118,43 +110,55 @@ class SchemaReaderSEF implements SchemaReader {
             number++;
             line = line.trim();
 
-            if (line.isEmpty()) {
-                continue;
-            }
-
-            // A private section may contain lines beginning with a period and ends only with these records
-            final boolean privateData = ".PRIVATE".equals(section)
-                    && !".PUBLIC".equals(line)
-                    && !line.startsWith(".PRIVATE");
-
-            if (privateData || (initialized && line.charAt(0) == '*')) {
-                continue;
-            }
-
-            if (line.charAt(0) == '.') {
-                section = line.split("[ ,]", 2)[0];
-
-                if (!initialized && !".VER".equals(section) && !".INI".equals(section)) {
-                    throw SEFRecord.error("SEF file must begin with .VER or .INI", number, 1);
+            if (!isIgnored(line)) {
+                if (line.charAt(0) == '.') {
+                    startSection(line, number);
+                } else {
+                    readRecord(line, number);
                 }
-
-                if (".STD".equals(section)) {
-                    readStandardOptions(line, number);
-                }
-            } else if (".INI".equals(section)) {
-                if (!initialized) {
-                    initialized = true;
-                    readInitialization(line, number);
-                }
-            } else if (DEFINITION_SECTIONS.contains(section)) {
-                readDefinition(section, line, number);
-            } else if (RULE_SECTIONS.contains(section)) {
-                ignored.add(section);
             }
         }
 
         if (!initialized) {
             throw SEFRecord.error("SEF file does not contain an .INI record", number, 1);
+        }
+    }
+
+    private boolean isIgnored(String line) {
+        if (line.isEmpty()) {
+            return true;
+        }
+
+        if (".PRIVATE".equals(section)) {
+            // May contain lines beginning with a period and ends only with these records
+            return !".PUBLIC".equals(line) && !line.startsWith(".PRIVATE");
+        }
+
+        return initialized && line.charAt(0) == '*';
+    }
+
+    private void startSection(String line, int number) {
+        section = line.split("[ ,]", 2)[0];
+
+        if (!initialized && !".VER".equals(section) && !".INI".equals(section)) {
+            throw SEFRecord.error("SEF file must begin with .VER or .INI", number, 1);
+        }
+
+        if (".STD".equals(section)) {
+            readStandardOptions(line, number);
+        }
+    }
+
+    private void readRecord(String line, int number) {
+        if (".INI".equals(section)) {
+            if (!initialized) {
+                initialized = true;
+                readInitialization(line, number);
+            }
+        } else if (DEFINITION_SECTIONS.contains(section)) {
+            readDefinition(line, number);
+        } else if (RULE_SECTIONS.contains(section)) {
+            ignored.add(section);
         }
     }
 
@@ -178,7 +182,7 @@ class SchemaReaderSEF implements SchemaReader {
         }
     }
 
-    private void readDefinition(String section, String line, int number) {
+    private void readDefinition(String line, int number) {
         int delimiter = line.indexOf('=');
 
         if (delimiter < 1) {
@@ -212,7 +216,7 @@ class SchemaReaderSEF implements SchemaReader {
     // Transaction sets, loops, and segments
 
     private void readTransaction() {
-        List<SEFNode> nodes = SEFNode.flattenHierarchy(readNodes(sections.get(SETS).get(transactionSet)));
+        List<SEFNode> nodes = SEFNode.flattenHierarchy(new SEFTransactionReader(sections.get(SETS).get(transactionSet), loopSequence).read());
         allowGuideline(nodes);
         List<EDIReference> references = new ArrayList<>();
         SEFStandardNode.merge(nodes).forEach(node -> references.add(buildStandard(node)));
@@ -253,7 +257,7 @@ class SchemaReaderSEF implements SchemaReader {
                 if (node.loop) {
                     allowGuideline(node.children);
                 } else {
-                    allowGuideline(getDefinition(SEGS, node.tag, node.record), node.mask, node.record);
+                    allowGuideline(getDefinition(SEGS, node.tag, node.source), node.mask, node.source);
                 }
             }
         }
@@ -271,9 +275,9 @@ class SchemaReaderSEF implements SchemaReader {
                 entry.standardMaxOccurs = Math.max(entry.standardMaxOccurs, used.maxOccurs);
 
                 if (entry.composite) {
-                    allowGuideline(getDefinition(COMS, entry.id, structure.record), used.mask, structure.record);
+                    allowGuideline(getDefinition(COMS, entry.id, structure.source), used.mask, structure.source);
                 } else {
-                    getElementDefinition(entry.id, structure.record).allow(used.minLength, used.maxLength);
+                    getElementDefinition(entry.id, structure.source).allow(used.minLength, used.maxLength);
                 }
             }
         }
@@ -284,123 +288,6 @@ class SchemaReaderSEF implements SchemaReader {
      */
     private SEFStructure getStructure(EDIType type) {
         return definitions.get((type.isType(EDIType.Type.SEGMENT) ? SEGS : COMS) + type.getId());
-    }
-
-    private List<SEFNode> readNodes(SEFRecord in) {
-        final Deque<SEFNode> open = new ArrayDeque<>();
-        final SEFNode root = new SEFNode(true);
-        open.push(root);
-
-        int ordinal = 0;
-        int position = 0;
-        int increment = DEFAULT_INCREMENT;
-
-        while (in.hasNext()) {
-            final SEFNode parent = open.peek();
-
-            switch (in.peek()) {
-            case '^':
-                in.next();
-                if (!loopSequence) {
-                    position = 0;
-                    increment = DEFAULT_INCREMENT;
-                }
-                break;
-            case '+':
-            case '-':
-                increment = in.next() == '-' ? -in.readNumber() : in.readNumber();
-                break;
-            case '@':
-                // Precedes a loop having an ordinal number of its own
-                in.next();
-                ordinal = in.readNumber() - 1;
-                break;
-            case '{':
-                if (parent != root && parent.children.isEmpty()) {
-                    throw in.error("Loop must begin with a segment");
-                }
-                if (loopSequence) {
-                    ordinal++;
-                    position += increment;
-                }
-                open.push(readLoopStart(in));
-                break;
-            case '}':
-                if (parent == root) {
-                    throw in.unexpected();
-                }
-                if (parent.children.isEmpty()) {
-                    throw in.error("Loop does not contain any segments");
-                }
-                in.next();
-                open.pop();
-                open.peek().children.add(parent);
-                break;
-            case '[':
-                SEFNode segment = readSegmentReference(in, ordinal + 1);
-                ordinal = segment.ordinal;
-                position += increment;
-                segment.position = position;
-                addSegment(parent, segment, parent == root);
-                break;
-            default:
-                throw in.unexpected();
-            }
-        }
-
-        if (open.size() > 1) {
-            throw in.error("Loop is not closed");
-        }
-
-        return root.children;
-    }
-
-    private static void addSegment(SEFNode parent, SEFNode segment, boolean topLevel) {
-        if (topLevel) {
-            if (!CONTROL_SEGMENTS.contains(segment.tag)) {
-                parent.children.add(segment);
-            }
-            return;
-        }
-
-        if (parent.children.isEmpty()) {
-            // The requirement of the first segment is that of the loop, the segment itself is always mandatory
-            parent.tag = segment.tag;
-            parent.minOccurs = segment.minOccurs;
-            parent.userRequirement = segment.userRequirement;
-            parent.position = segment.position;
-            segment.minOccurs = 1;
-            segment.maxOccurs = 1;
-            segment.userRequirement = ' ';
-        }
-
-        parent.children.add(segment);
-    }
-
-    private static SEFNode readLoopStart(SEFRecord in) {
-        SEFNode loop = new SEFNode(true);
-        in.require('{');
-        loop.id = in.readUntil(":[+-@{}");
-
-        if (in.accept(':')) {
-            loop.maxOccurs = in.readMaximum();
-        }
-
-        return loop;
-    }
-
-    private static SEFNode readSegmentReference(SEFRecord in, int nextOrdinal) {
-        SEFNode segment = new SEFNode(false);
-        in.require('[');
-        segment.userRequirement = readUserRequirement(in);
-        segment.tag = in.readName("*@,]");
-        segment.mask = in.accept('*') ? in.readNumber() : 0;
-        segment.ordinal = in.accept('@') ? in.readNumber() : nextOrdinal;
-        segment.minOccurs = readRequirement(in);
-        segment.maxOccurs = in.accept(',') ? in.readMaximum() : 1;
-        in.require(']');
-        segment.record = in;
-        return segment;
     }
 
     private EDIReference buildStandard(SEFStandardNode node) {
@@ -421,7 +308,7 @@ class SchemaReaderSEF implements SchemaReader {
                                 null);
             types.put(id, type);
         } else {
-            type = getSegment(node.tag, node.record);
+            type = getSegment(node.tag, node.source);
         }
 
         node.reference = reference(type, node.minOccurs, node.maxOccurs);
@@ -465,11 +352,11 @@ class SchemaReaderSEF implements SchemaReader {
             final EDIType target;
 
             if (!entry.composite) {
-                target = getElement(entry.id, definition.record);
+                target = getElement(entry.id, definition.source);
             } else if (types.containsKey(entry.id)) {
                 target = types.get(entry.id);
             } else {
-                target = readStructure(COMS, entry.id, EDIType.Type.COMPOSITE, definition.record);
+                target = readStructure(COMS, entry.id, EDIType.Type.COMPOSITE, definition.source);
             }
 
             references.add(reference(target, entry.standardMinOccurs, entry.standardMaxOccurs));
@@ -532,7 +419,7 @@ class SchemaReaderSEF implements SchemaReader {
     private SEFStructure.Entry readEntry(SEFRecord in, String section) {
         SEFStructure.Entry entry = new SEFStructure.Entry();
         in.require('[');
-        entry.userRequirement = readUserRequirement(in);
+        entry.userRequirement = in.readUserRequirement();
         entry.id = in.readName("*@;,]");
         entry.composite = SEGS.equals(section) && sections.get(COMS).containsKey(entry.id);
         entry.mask = in.accept('*') ? in.readNumber() : 0;
@@ -542,7 +429,7 @@ class SchemaReaderSEF implements SchemaReader {
             entry.setLengths(in.readUntil(",]"), in);
         }
 
-        entry.minOccurs = readRequirement(in);
+        entry.minOccurs = in.readRequirement();
         entry.maxOccurs = in.accept(',') ? in.readMaximum() : 1;
         entry.standardMinOccurs = entry.minOccurs;
         entry.standardMaxOccurs = entry.maxOccurs;
@@ -552,7 +439,6 @@ class SchemaReaderSEF implements SchemaReader {
 
     private EDISyntaxRule readSyntaxRule(SEFRecord in, int elementCount) {
         final EDISyntaxRule.Type type;
-        final List<Integer> positions = new ArrayList<>(5);
         final char code = in.next();
 
         switch (code) {
@@ -578,32 +464,7 @@ class SchemaReaderSEF implements SchemaReader {
             throw in.error("Unknown syntax rule [" + code + ']');
         }
 
-        if (code == 'D') {
-            // Positions such as 010 and 020 are those of the first and second elements
-            in.require('(');
-
-            do {
-                int position = in.readNumber();
-
-                if (position % 10 != 0) {
-                    throw in.error("Invalid dependency note position [" + position + ']');
-                }
-
-                positions.add(position / 10);
-            } while (in.accept(','));
-
-            in.require(')');
-        } else {
-            String digits = in.readDigits();
-
-            if (digits.length() % 2 != 0) {
-                throw in.error("Invalid syntax rule positions [" + digits + ']');
-            }
-
-            for (int i = 0; i < digits.length(); i += 2) {
-                positions.add(Integer.valueOf(digits.substring(i, i + 2)));
-            }
-        }
+        final List<Integer> positions = code == 'D' ? readDependencyPositions(in) : readSyntaxPositions(in);
 
         for (Integer position : positions) {
             if (position < 1 || position > elementCount) {
@@ -612,6 +473,42 @@ class SchemaReaderSEF implements SchemaReader {
         }
 
         return new SyntaxRestriction(type, positions);
+    }
+
+    private static List<Integer> readSyntaxPositions(SEFRecord in) {
+        final List<Integer> positions = new ArrayList<>(5);
+        final String digits = in.readDigits();
+
+        if (digits.length() % 2 != 0) {
+            throw in.error("Invalid syntax rule positions [" + digits + ']');
+        }
+
+        for (int i = 0; i < digits.length(); i += 2) {
+            positions.add(Integer.valueOf(digits.substring(i, i + 2)));
+        }
+
+        return positions;
+    }
+
+    /**
+     * Positions such as 010 and 020 are those of the first and second elements
+     */
+    private static List<Integer> readDependencyPositions(SEFRecord in) {
+        final List<Integer> positions = new ArrayList<>(5);
+        in.require('(');
+
+        do {
+            int position = in.readNumber();
+
+            if (position % 10 != 0) {
+                throw in.error("Invalid dependency note position [" + position + ']');
+            }
+
+            positions.add(position / 10);
+        } while (in.accept(','));
+
+        in.require(')');
+        return positions;
     }
 
     private static EDISyntaxRule.Type readDependencyType(SEFRecord in) {
@@ -710,8 +607,8 @@ class SchemaReaderSEF implements SchemaReader {
     }
 
     private SEFCodes getCodes(String elementId) {
-        return codes.computeIfAbsent(elementId,
-                                     id -> new SEFCodes(sections.get(CODES).get(id), transactionSet));
+        return codeSets.computeIfAbsent(elementId,
+                                        id -> new SEFCodes(sections.get(CODES).get(id), transactionSet));
     }
 
     // Common
@@ -730,23 +627,5 @@ class SchemaReaderSEF implements SchemaReader {
         Reference reference = new Reference(type.getId(), type.getType(), minOccurs, maxOccurs, null, null);
         reference.setReferencedType(type);
         return reference;
-    }
-
-    private static char readUserRequirement(SEFRecord in) {
-        return in.hasNext() && USER_REQUIREMENTS.indexOf(in.peek()) > -1 ? in.next() : ' ';
-    }
-
-    private static int readRequirement(SEFRecord in) {
-        if (in.accept(',')) {
-            String requirement = in.readUntil(",]");
-
-            if (requirement.length() > 1 || !REQUIREMENTS.contains(requirement)) {
-                throw in.error("Unknown requirement designator [" + requirement + ']');
-            }
-
-            return "M".equals(requirement) ? 1 : 0;
-        }
-
-        return 0;
     }
 }
