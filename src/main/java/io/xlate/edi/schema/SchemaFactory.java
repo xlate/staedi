@@ -63,14 +63,10 @@ public interface SchemaFactory {
      * @throws EDISchemaException
      *             when the schema can not be read or does not define the
      *             transaction
-     * @throws UnsupportedOperationException
-     *             when not supported by the factory implementation
      *
      * @since 1.29
      */
-    default Schema createSchema(URL location, String transactionType) throws EDISchemaException {
-        throw new UnsupportedOperationException();
-    }
+    public abstract Schema createSchema(URL location, String transactionType) throws EDISchemaException;
 
     /**
      * Create a schema for one of the transactions defined by the stream. A
@@ -91,14 +87,10 @@ public interface SchemaFactory {
      * @throws EDISchemaException
      *             when the schema can not be read or does not define the
      *             transaction
-     * @throws UnsupportedOperationException
-     *             when not supported by the factory implementation
      *
      * @since 1.29
      */
-    default Schema createSchema(InputStream stream, String transactionType) throws EDISchemaException {
-        throw new UnsupportedOperationException();
-    }
+    public abstract Schema createSchema(InputStream stream, String transactionType) throws EDISchemaException;
 
     /**
      * Retrieve the control schema for the provided standard and version. This
