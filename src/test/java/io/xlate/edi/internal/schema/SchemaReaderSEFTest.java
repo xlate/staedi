@@ -223,6 +223,8 @@ class SchemaReaderSEFTest {
             "AAA=[1][1]+Z0102 | 1=AN,1,5 | A  | Unknown syntax rule [Z]",
             "AAA=[1][1]+D8(010,020) | 1=AN,1,5 | A | Unknown dependency note [D8]",
             "AAA=[1]         | 2=AN,1,5 | A   | Reference to [1]",
+            "AAA=[1],.[x]    | 1=AN,1,5 | A   | Invalid length or repeat count [x]",
+            "AAA=[1;1:x]     | 1=AN,1,5 | A   | Invalid length or repeat count [x]",
             "AAA=[1]         | 1=QQ,1,5 | A   | Unknown element type [QQ]",
             "AAA=[1]         | 1=ID,1,5 | A:10 | Invalid code range [A:10]",
             "AAA=[1]         | 1=ID,1,5 | 9:1 | Invalid code range [9:1]",
@@ -314,6 +316,55 @@ class SchemaReaderSEFTest {
         assertEquals(Arrays.asList("AAA:1:3"), describe(schema.getStandard()));
         assertEquals(1, schema.getImplementation().getSequence().size());
         assertEquals(Collections.emptyList(), validate(schema, "AAA*1", "AAA*2", "AAA*3"));
+    }
+
+    @Test
+    void testChangedLengths() throws Exception {
+        // Dictionary is 2 to 5. AAA02 is 3 to 4, or up to 8 with mask 1, and at least 1 with mask 2
+        Schema schema = read(X12_HEADER + ".SETS\n850=[AAA,M][BBB*1,M][CCC*1,M][DDD,M]"
+                + "\n.SEGS\nAAA=[1][1;3:4]\nBBB=[1][1],..[:8]\nCCC=[1][1],..[1]\nDDD=[1][C1*1]"
+                + "\n.COMS\nC1=[1][1],..[6:7]"
+                + "\n.ELMS\n1=AN,2,5");
+        EDISimpleType element = (EDISimpleType) schema.getType("E0001");
+        assertEquals(1, element.getMinLength());
+        assertEquals(8, element.getMaxLength());
+
+        assertEquals(Collections.emptyList(),
+                     validate(schema, "AAA*12345*1234", "BBB*12*12345678", "CCC*12*1", "DDD*12*12:123456"));
+        assertEquals(Arrays.asList("DATA_ELEMENT_TOO_LONG@AAA1", "DATA_ELEMENT_TOO_LONG@AAA2",
+                                   "DATA_ELEMENT_TOO_LONG@BBB1", "DATA_ELEMENT_TOO_LONG@BBB2",
+                                   "DATA_ELEMENT_TOO_SHORT@CCC1",
+                                   "DATA_ELEMENT_TOO_SHORT@DDD2"),
+                     validate(schema, "AAA*123456*12345", "BBB*123456*123456789", "CCC*1*1", "DDD*12*12:12345"));
+    }
+
+    @Test
+    void testLengthsNotChangedWithoutUse() throws Exception {
+        // Neither the unused mask nor that of the unused segment have an effect
+        Schema schema = read(X12_HEADER + ".SETS\n850=[AAA,M][.BBB*1]"
+                + "\n.SEGS\nAAA=[1],.[:9]\nBBB=[1],.[:9]\n.ELMS\n1=AN,2,5");
+        assertEquals(5, ((EDISimpleType) schema.getType("E0001")).getMaxLength());
+    }
+
+    @Test
+    void testMaskMakesMandatoryElementOptional() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n850=[AAA,M][BBB,M][AAA*1@9,M][CCC*1,M]"
+                + "\n.SEGS\nAAA=[1,M][2,M],.O.\nBBB=[2]\nCCC=[1,M][2],#O."
+                + "\n.ELMS\n1=AN,1,5\n2=AN,1,5");
+        assertEquals(Collections.emptyList(), validate(schema, "AAA*1*2", "BBB*1", "AAA**2", "CCC**2"));
+        // Still mandatory where the mask is not used
+        assertEquals(Arrays.asList("REQUIRED_DATA_ELEMENT_MISSING@AAA1"),
+                     validate(schema, "AAA**2", "BBB*1", "AAA**2", "CCC**2"));
+        assertEquals(Arrays.asList("IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT@CCC1"),
+                     validate(schema, "AAA*1*2", "BBB*1", "AAA**2", "CCC*1*2"));
+    }
+
+    @Test
+    void testMaskChangesRepeatCount() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n850=[AAA*1,M][BBB,M]"
+                + "\n.SEGS\nAAA=[1,M],.[::3]\nBBB=[1]\n.ELMS\n1=AN,1,5");
+        assertEquals(3, ((EDIComplexType) schema.getType("AAA")).getReferences().get(0).getMaxOccurs());
+        assertEquals(1, ((EDIComplexType) schema.getType("BBB")).getReferences().get(0).getMaxOccurs());
     }
 
     @Test

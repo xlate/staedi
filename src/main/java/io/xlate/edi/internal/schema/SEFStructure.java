@@ -26,7 +26,12 @@ class SEFStructure {
         int maxOccurs;
         int ordinal;
         int mask;
-        boolean lengthChanged;
+        /** Lengths changed by the guideline, negative when not changed */
+        int minLength = -1;
+        int maxLength = -1;
+        /** Occurrences for the standard, allowing those of every mask in use */
+        int standardMinOccurs;
+        int standardMaxOccurs;
 
         Entry() {
         }
@@ -39,16 +44,66 @@ class SEFStructure {
             this.maxOccurs = other.maxOccurs;
             this.ordinal = other.ordinal;
             this.mask = other.mask;
-            this.lengthChanged = other.lengthChanged;
+            this.minLength = other.minLength;
+            this.maxLength = other.maxLength;
+            this.standardMinOccurs = other.standardMinOccurs;
+            this.standardMaxOccurs = other.standardMaxOccurs;
+        }
+
+        /**
+         * The mandatory requirement of the standard takes precedence over a user
+         * requirement of "not used".
+         */
+        boolean isUsed() {
+            return userRequirement != '.' || minOccurs > 0;
+        }
+
+        void setLengths(String text, SEFRecord in) {
+            String[] limits = text.split(":", -1);
+            minLength = readLimit(limits, 0, minLength, in);
+            maxLength = readLimit(limits, 1, maxLength, in);
+        }
+
+        /**
+         * @return a copy of this entry with the changes made by the mask
+         */
+        Entry withMask(MaskEntry changes) {
+            Entry entry = new Entry(this);
+
+            if (changes.requirement != ' ') {
+                entry.minOccurs = changes.requirement == 'M' ? 1 : 0;
+            }
+
+            entry.userRequirement = changes.getUserRequirement(userRequirement);
+            entry.mask = changes.mask > 0 ? changes.mask : mask;
+            entry.minLength = readLimit(changes.limits, 0, minLength, null);
+            entry.maxLength = readLimit(changes.limits, 1, maxLength, null);
+            entry.maxOccurs = readLimit(changes.limits, 2, maxOccurs, null);
+            return entry;
         }
     }
 
     static class MaskEntry {
         char symbol = '#';
         char requirement = ' ';
-        int maxOccurs = 0;
         int mask = 0;
-        boolean lengthChanged;
+        /** Minimum length, maximum length, and repeat count, each may be missing or empty */
+        String[] limits = {};
+
+        char getUserRequirement(char inherited) {
+            switch (symbol) {
+            case '.':
+                return inherited;
+            case '#':
+                return '.';
+            case '@':
+            case '!':
+                return '!';
+            default:
+                // Used, although it may be recommended, not recommended, or dependent
+                return ' ';
+            }
+        }
     }
 
     SEFStructure(String id, SEFRecord record) {
@@ -129,7 +184,7 @@ class SEFStructure {
                 break;
             case '[':
                 in.next();
-                readLimits(in.readUntil("]"), entry, in);
+                entry.limits = readLimits(in.readUntil("]"), in);
                 in.require(']');
                 break;
             default:
@@ -143,18 +198,31 @@ class SEFStructure {
     /**
      * Read min:max:repeat, where each may be omitted
      */
-    private static void readLimits(String text, MaskEntry entry, SEFRecord in) {
+    private static String[] readLimits(String text, SEFRecord in) {
         String[] limits = text.split(":", -1);
-        entry.lengthChanged = !limits[0].isEmpty() || (limits.length > 1 && !limits[1].isEmpty());
 
-        if (limits.length > 2 && !limits[2].isEmpty()) {
-            if (">1".equals(limits[2])) {
-                entry.maxOccurs = SEFRecord.UNLIMITED;
-            } else if (limits[2].matches("\\d{1,9}")) {
-                entry.maxOccurs = Integer.parseInt(limits[2]);
-            } else {
-                throw in.error("Invalid repeat count [" + limits[2] + ']');
-            }
+        for (int i = 0; i < limits.length; i++) {
+            readLimit(limits, i, 0, in);
         }
+
+        return limits;
+    }
+
+    private static int readLimit(String[] limits, int index, int defaultValue, SEFRecord in) {
+        if (index >= limits.length || limits[index].isEmpty()) {
+            return defaultValue;
+        }
+
+        if (">1".equals(limits[index])) {
+            return SEFRecord.UNLIMITED;
+        }
+
+        if (!limits[index].matches("\\d{1,9}")) {
+            throw in.error("Invalid length or repeat count [" + limits[index] + ']');
+        }
+
+        int limit = Integer.parseInt(limits[index]);
+        // A maximum of zero means there is no limit
+        return limit == 0 && index > 0 ? SEFRecord.UNLIMITED : limit;
     }
 }

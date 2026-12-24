@@ -27,16 +27,19 @@ class SEFImplementationBuilder {
 
     private final String transactionSet;
     private final Function<EDIType, SEFStructure> structures;
+    private final Function<String, SEFElement> elements;
     private final Function<String, SEFCodes> codes;
     private final Set<String> ignored;
     private boolean guideline = false;
 
     SEFImplementationBuilder(String transactionSet,
             Function<EDIType, SEFStructure> structures,
+            Function<String, SEFElement> elements,
             Function<String, SEFCodes> codes,
             Set<String> ignored) {
         this.transactionSet = transactionSet;
         this.structures = structures;
+        this.elements = elements;
         this.codes = codes;
         this.ignored = ignored;
     }
@@ -196,36 +199,22 @@ class SEFImplementationBuilder {
                                                SEFRecord referrer,
                                                String[] prefixes) {
 
-        char usage = entry.userRequirement;
-        boolean mandatory = entry.minOccurs > 0;
-        int maxOccurs = entry.maxOccurs;
-        int maskNumber = entry.mask;
-        boolean lengthChanged = entry.lengthChanged;
-
         if (mask != null) {
-            usage = getUsage(mask.symbol, usage);
-            mandatory = mask.requirement == ' ' ? mandatory : mask.requirement == 'M';
-            maxOccurs = mask.maxOccurs > 0 ? mask.maxOccurs : maxOccurs;
-            maskNumber = mask.mask > 0 ? mask.mask : maskNumber;
-            lengthChanged |= mask.lengthChanged;
+            entry = entry.withMask(mask);
         }
 
-        if (usage == '.' || usage == '!') {
+        if (entry.userRequirement == '.' || entry.userRequirement == '!') {
             guideline = true;
         }
 
-        if (usage == '.' && !mandatory) {
+        if (!entry.isUsed()) {
             return null;
         }
 
-        if (lengthChanged) {
-            ignored.add("changed element lengths");
-        }
-
-        final int minOccurs = mandatory || usage == '!' ? 1 : 0;
+        final int minOccurs = entry.userRequirement == '!' ? 1 : entry.minOccurs;
 
         if (entry.composite) {
-            return buildComposite(entry, maskNumber, standard, position, referrer, prefixes, minOccurs, maxOccurs);
+            return buildComposite(entry, standard, position, referrer, prefixes, minOccurs);
         }
 
         SEFCodes elementCodes = codes.apply(entry.id);
@@ -241,19 +230,32 @@ class SEFImplementationBuilder {
             guideline = true;
         }
 
-        ElementImpl element = new ElementImpl(minOccurs, maxOccurs, null, position, elementCodes.getValues(locations), null, null);
+        if (entry.minLength > -1 || entry.maxLength > -1) {
+            guideline = true;
+        }
+
+        // The standard may allow other lengths for use elsewhere, so those of the dictionary are always given
+        final SEFElement definition = elements.apply(entry.id);
+
+        ElementImpl element = new ElementImpl(minOccurs,
+                                              entry.maxOccurs,
+                                              null,
+                                              position,
+                                              entry.minLength > -1 ? entry.minLength : definition.minLength,
+                                              entry.maxLength > -1 ? entry.maxLength : definition.maxLength,
+                                              elementCodes.getValues(locations),
+                                              null,
+                                              null);
         element.setStandardReference(standard);
         return element;
     }
 
     private CompositeImpl buildComposite(SEFStructure.Entry entry,
-                                         int maskNumber,
                                          EDIReference standard,
                                          int position,
                                          SEFRecord referrer,
                                          String[] prefixes,
-                                         int minOccurs,
-                                         int maxOccurs) {
+                                         int minOccurs) {
 
         EDIComplexType type = (EDIComplexType) standard.getReferencedType();
         String[] componentPrefixes = new String[prefixes.length + 1];
@@ -265,26 +267,11 @@ class SEFImplementationBuilder {
         componentPrefixes[prefixes.length] = "///" + entry.id + '/';
 
         List<EDITypeImplementation> components =
-                buildElements(type, structures.apply(type), maskNumber, referrer, componentPrefixes);
+                buildElements(type, structures.apply(type), entry.mask, referrer, componentPrefixes);
 
-        CompositeImpl composite = new CompositeImpl(minOccurs, maxOccurs, null, position, components, null, null);
+        CompositeImpl composite = new CompositeImpl(minOccurs, entry.maxOccurs, null, position, components, null, null);
         composite.setStandardReference(standard);
         return composite;
-    }
-
-    private static char getUsage(char maskSymbol, char dictionaryUsage) {
-        switch (maskSymbol) {
-        case '.':
-            return dictionaryUsage;
-        case '#':
-            return '.';
-        case '@':
-        case '!':
-            return '!';
-        default:
-            // Used, although it may be recommended, not recommended, or dependent
-            return ' ';
-        }
     }
 
     // Discriminators
