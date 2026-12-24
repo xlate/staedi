@@ -41,12 +41,6 @@ class SchemaReaderSEF implements SchemaReader {
 
     private static final Logger LOGGER = Logger.getLogger(SchemaReaderSEF.class.getName());
 
-    /**
-     * Provisional name of the property selecting the transaction set or message
-     * to be read, required when a file defines more than one.
-     */
-    static final String TRANSACTION_SET_PROPERTY = "io.xlate.edi.schema.SEF_TRANSACTION_SET";
-
     private static final String SETS = ".SETS";
     private static final String SEGS = ".SEGS";
     private static final String COMS = ".COMS";
@@ -63,7 +57,7 @@ class SchemaReaderSEF implements SchemaReader {
     private static final String REQUIREMENTS = "MOFCX";
 
     private final InputStream stream;
-    private final Map<String, Object> properties;
+    private final String transactionType;
 
     private final Map<String, Map<String, SEFRecord>> sections = new HashMap<>();
     private final Map<String, EDIType> types = new HashMap<>(100);
@@ -75,9 +69,14 @@ class SchemaReaderSEF implements SchemaReader {
     private boolean loopSequence = false;
     private String transactionSet;
 
-    SchemaReaderSEF(InputStream stream, Map<String, Object> properties) {
+    /**
+     * @param transactionType
+     *            the transaction set or message to read, may be null when the file
+     *            defines only one
+     */
+    SchemaReaderSEF(InputStream stream, String transactionType) {
         this.stream = stream;
-        this.properties = properties;
+        this.transactionType = transactionType;
         DEFINITION_SECTIONS.forEach(name -> sections.put(name, new LinkedHashMap<>()));
     }
 
@@ -191,20 +190,19 @@ class SchemaReaderSEF implements SchemaReader {
 
     private String selectTransaction() {
         final Map<String, SEFRecord> sets = sections.get(SETS);
-        final Object selected = properties.get(TRANSACTION_SET_PROPERTY);
 
-        if (selected != null) {
-            if (!sets.containsKey(selected.toString())) {
-                throw StaEDISchemaFactory.schemaException("SEF file does not define transaction set [" + selected
+        if (transactionType != null) {
+            if (!sets.containsKey(transactionType)) {
+                throw StaEDISchemaFactory.schemaException("SEF file does not define transaction type [" + transactionType
                         + "], available: " + sets.keySet());
             }
 
-            return selected.toString();
+            return transactionType;
         }
 
         if (sets.size() != 1) {
-            throw StaEDISchemaFactory.schemaException("SEF file must define exactly one transaction set unless property "
-                    + TRANSACTION_SET_PROPERTY + " is set, available: " + sets.keySet());
+            throw StaEDISchemaFactory.schemaException("SEF file must define exactly one transaction unless "
+                    + "the transaction type is given, available: " + sets.keySet());
         }
 
         return sets.keySet().iterator().next();
