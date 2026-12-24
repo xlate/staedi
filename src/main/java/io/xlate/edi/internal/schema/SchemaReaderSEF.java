@@ -549,6 +549,11 @@ class SchemaReaderSEF implements SchemaReader {
         Base base = elementBase(typeCode, sections.get(ELMS).get(id));
         int scale = -1;
 
+        if ((base == Base.STRING || base == Base.ALPHABETIC) && getCodes(id).hasCodes()) {
+            // Elements of any type may have codes, but they are only validated for identifiers
+            base = Base.IDENTIFIER;
+        }
+
         if (base == Base.NUMERIC) {
             scale = typeCode.length() > 1 ? typeCode.charAt(1) - '0' : 0;
         }
@@ -569,14 +574,7 @@ class SchemaReaderSEF implements SchemaReader {
     }
 
     private SEFElement getElementDefinition(String id, SEFRecord referrer) {
-        SEFElement definition = elements.get(id);
-
-        if (definition == null) {
-            definition = new SEFElement(requireDefinition(ELMS, id, referrer));
-            elements.put(id, definition);
-        }
-
-        return definition;
+        return elements.computeIfAbsent(id, key -> new SEFElement(requireDefinition(ELMS, key, referrer)));
     }
 
     private Base elementBase(String typeCode, SEFRecord in) {
