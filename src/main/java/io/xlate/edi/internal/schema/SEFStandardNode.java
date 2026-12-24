@@ -17,7 +17,7 @@ class SEFStandardNode {
     final boolean loop;
     final String tag;
     final Set<String> loopIds = new TreeSet<>();
-    final SEFRecord record;
+    final SEFRecord source;
     int minOccurs;
     int maxOccurs;
     List<SEFStandardNode> children;
@@ -30,7 +30,7 @@ class SEFStandardNode {
         this.loop = node.loop;
         this.tag = node.tag;
         this.loopIds.add(node.id);
-        this.record = node.record;
+        this.source = node.source;
         this.minOccurs = node.minOccurs;
         this.maxOccurs = node.maxOccurs;
         this.position = node.position;

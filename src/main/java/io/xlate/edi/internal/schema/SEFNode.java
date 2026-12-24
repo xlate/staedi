@@ -22,7 +22,7 @@ class SEFNode {
     int mask;
     int ordinal;
     int position;
-    SEFRecord record;
+    SEFRecord source;
     private SEFStandardNode standard;
 
     SEFNode(boolean loop) {

@@ -9,6 +9,9 @@ class SEFRecord {
 
     static final int UNLIMITED = Integer.MAX_VALUE;
 
+    private static final String USER_REQUIREMENTS = ".!$-&";
+    private static final String REQUIREMENTS = "MOFCX";
+
     private final String text;
     private final int line;
     private int position;
@@ -93,6 +96,33 @@ class SEFRecord {
             return UNLIMITED;
         }
         return readNumber();
+    }
+
+    /**
+     * @return the symbol for the requirement given by a guideline, or a space
+     *         when there is none
+     */
+    char readUserRequirement() {
+        return hasNext() && USER_REQUIREMENTS.indexOf(peek()) > -1 ? next() : ' ';
+    }
+
+    /**
+     * Read the optional requirement designator of the standard.
+     *
+     * @return the minimum occurrences
+     */
+    int readRequirement() {
+        if (accept(',')) {
+            String requirement = readUntil(",]");
+
+            if (requirement.length() > 1 || !REQUIREMENTS.contains(requirement)) {
+                throw error("Unknown requirement designator [" + requirement + ']');
+            }
+
+            return "M".equals(requirement) ? 1 : 0;
+        }
+
+        return 0;
     }
 
     StaEDISchemaReadException unexpected() {
