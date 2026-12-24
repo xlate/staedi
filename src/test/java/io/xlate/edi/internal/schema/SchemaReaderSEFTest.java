@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -209,6 +212,11 @@ class SchemaReaderSEFTest {
             "100=[AAA]}    | Unexpected character '}'",
             "100={:1}      | Loop does not contain any segments",
             "100={:1{:1[AAA]}} | Loop must begin with a segment",
+            "100=[AAA*3]   | Reference to mask 3, which is not defined for [AAA]",
+            "100=[,M]      | Expected an identifier",
+            "100=[AAA,M,99999999999] | Number is too large [99999999999]",
+            "100=[AAA,M,>2] | Expected '1' but found '2'",
+            "100=AAA       | Unexpected character 'A'",
             "100           | Expected '='" })
     void testInvalidTransactionSets(String definition, String message) {
         EDISchemaException thrown = assertThrows(EDISchemaException.class,
@@ -222,17 +230,27 @@ class SchemaReaderSEFTest {
             "AAA=[1]+P0102   | 1=AN,1,5 | A   | Syntax rule position 2 does not exist",
             "AAA=[1][1]+Z0102 | 1=AN,1,5 | A  | Unknown syntax rule [Z]",
             "AAA=[1][1]+D8(010,020) | 1=AN,1,5 | A | Unknown dependency note [D8]",
+            "AAA=[1][1]+P010 | 1=AN,1,5 | A   | Invalid syntax rule positions [010]",
+            "AAA=[1][1]+D1(010,025) | 1=AN,1,5 | A | Invalid dependency note position [25]",
+            "AAA=[1]+P0001   | 1=AN,1,5 | A   | Syntax rule position 0 does not exist",
+            "AAA={1000[1]}   | 1=AN,1,5 | A   | Too many elements in repeating pattern",
+            "AAA=[1],..      | 1=AN,1,5 | A   | Mask has too many entries",
+            "AAA=[1],M       | 1=AN,1,5 | A   | Unexpected character 'M'",
+            "AAA=[1],.Q      | 1=AN,1,5 | A   | Unexpected character 'Q'",
             "AAA=[1]         | 2=AN,1,5 | A   | Reference to [1]",
             "AAA=[1],.[x]    | 1=AN,1,5 | A   | Invalid length or repeat count [x]",
             "AAA=[1;1:x]     | 1=AN,1,5 | A   | Invalid length or repeat count [x]",
             "AAA=[1]         | 1=QQ,1,5 | A   | Unknown element type [QQ]",
             "AAA=[1]         | 1=ID,1,5 | A:10 | Invalid code range [A:10]",
             "AAA=[1]         | 1=ID,1,5 | 9:1 | Invalid code range [9:1]",
+            "AAA=[1]         | 1=ID,1,5 | A%[#1]+100/1///1 | Invalid reference to code set [#1]",
+            "AAA=[1]         | 1=ID,1,5 | A%[{B]+100/1///1 | Expected '}' in code set",
+            "AAA=[1]         | 1=ID,1,9 | 0000:9999¦0000:9999 | Too many code values",
             "AAA=[1]         | 1=ID,1,9 | 000000:999999 | Invalid code range" })
     void testInvalidDictionaries(String segment, String element, String codes, String message) {
         EDISchemaException thrown = assertThrows(EDISchemaException.class,
                                                  () -> read(X12_HEADER + ".SETS\n100=[AAA]\n.SEGS\n" + segment
-                                                         + "\n.ELMS\n" + element + "\n.CODES\n1=" + codes));
+                                                         + "\n.ELMS\n" + element + "\n.CODES\n1=" + codes.replace('¦', '|')));
         assertTrue(thrown.getMessage().contains(message), thrown.getMessage());
     }
 
@@ -245,6 +263,64 @@ class SchemaReaderSEFTest {
     void testInvalidHeaders(String sef, String message) {
         EDISchemaException thrown = assertThrows(EDISchemaException.class, () -> read(sef.replace(';', '\n')));
         assertTrue(thrown.getMessage().contains(message), thrown.getMessage());
+    }
+
+    @Test
+    void testSyntaxRuleTypes() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n100=[AAA][BBB]\n.SEGS\nAAA=[1][1][1]+E0102L010203"
+                + "\nBBB=[1][1]+D1(010,020)D2(010,020)D3(010,020)D4(010,020)D5(010,020)D6(010,020)D7(010,020)"
+                + "\n.ELMS\n1=AN,1,5");
+        assertEquals(Arrays.asList("EXCLUSION[1, 2]", "LIST[1, 2, 3]"),
+                     describeRules((EDIComplexType) schema.getType("AAA")));
+        assertEquals(Arrays.asList("SINGLE[1, 2]", "PAIRED[1, 2]", "REQUIRED[1, 2]", "EXCLUSION[1, 2]",
+                                   "CONDITIONAL[1, 2]", "LIST[1, 2]", "FIRSTONLY[1, 2]"),
+                     describeRules((EDIComplexType) schema.getType("BBB")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "X,  N,  NUMERIC, 0",
+            "X,  N2, NUMERIC, 2",
+            "UN, N,  DECIMAL,",
+            "X,  B,  BINARY,",
+            "X,  A,  ALPHABETIC," })
+    void testElementTypes(String agency, String typeCode, Base base, Integer scale) throws Exception {
+        Schema schema = read(".INI\nTEST,,1," + agency + ",TEST,Test\n.SETS\n100=[AAA]\n.SEGS\nAAA=[1]\n.ELMS\n1="
+                + typeCode + ",1,5");
+        EDISimpleType element = (EDISimpleType) schema.getType("E0001");
+        assertEquals(base, element.getBase());
+        assertEquals(scale, element.getScale());
+    }
+
+    @Test
+    void testBlankLinesAndRulesIgnored() throws Exception {
+        Schema schema = read(X12_HEADER + "\n.SETS\n\n100=[AAA,M]" + DICTIONARY + "\n.SEMREFS\nRULE=ignored\n\n");
+        assertEquals(Arrays.asList("AAA:1:1"), describe(schema.getStandard()));
+        assertNull(schema.getImplementation());
+    }
+
+    @Test
+    void testLoopIdentifierSameAsSegment() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n100={AAA:1[AAA,M]}" + DICTIONARY);
+        assertEquals(Arrays.asList("AAA_LOOP:1:1"), describe(schema.getStandard()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "0, Exception checking schema format", "60, Unable to read SEF stream" })
+    void testStreamFailure(int length, String message) {
+        byte[] content = Arrays.copyOf((X12_HEADER + ".SETS\n100=[AAA]" + DICTIONARY).getBytes(StandardCharsets.ISO_8859_1), length);
+        IOException failure = new IOException("test failure");
+        InputStream failing = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw failure;
+            }
+        };
+        InputStream stream = new SequenceInputStream(new ByteArrayInputStream(content), failing);
+        SchemaFactory factory = SchemaFactory.newFactory();
+        EDISchemaException thrown = assertThrows(EDISchemaException.class, () -> factory.createSchema(stream));
+        assertTrue(thrown.getMessage().contains(message), thrown.getMessage());
+        assertEquals(failure, thrown.getCause());
     }
 
     // Implementation guidelines
@@ -436,6 +512,82 @@ class SchemaReaderSEFTest {
     }
 
     @Test
+    void testMaskRemovesLimits() throws Exception {
+        // No maximum length for the first element, and unlimited occurrences of the second
+        Schema schema = read(X12_HEADER + ".SETS\n850=[AAA*1,M]\n.SEGS\nAAA=[1][1],.[:0].[::>1]\n.ELMS\n1=AN,1,5");
+        assertEquals(Integer.MAX_VALUE, ((EDISimpleType) schema.getType("E0001")).getMaxLength());
+        assertEquals(Integer.MAX_VALUE, ((EDIComplexType) schema.getType("AAA")).getReferences().get(1).getMaxOccurs());
+        assertEquals(Collections.emptyList(), validate(schema, "AAA*123456789*12345"));
+        assertEquals(Arrays.asList("DATA_ELEMENT_TOO_LONG@AAA2"), validate(schema, "AAA*123456789*123456"));
+    }
+
+    @Test
+    void testMaskSelectsCompositeMask() throws Exception {
+        // Mask 1 of the segment uses mask 1 of the composite, where the second component is not used
+        Schema schema = read(X12_HEADER + ".SETS\n850=[AAA,M][BBB*1,M]"
+                + "\n.SEGS\nAAA=[1][C1]\nBBB=[1][C1],$.*1\n.COMS\nC1=[1][1],.\n.ELMS\n1=AN,1,5");
+        assertEquals(Collections.emptyList(), validate(schema, "AAA*1*1:2", "BBB*1*1"));
+        assertEquals(Arrays.asList("IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT@BBB2"),
+                     validate(schema, "AAA*1*1:2", "BBB*1*1:2"));
+    }
+
+    @Test
+    void testRequiredByGuideline() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n850=[AAA,M][!BBB]" + DICTIONARY);
+        assertEquals(Arrays.asList("AAA:1:1", "BBB:0:1"), describe(schema.getStandard()));
+        assertEquals(Collections.emptyList(), validate(schema, "AAA*1", "BBB*1"));
+        assertEquals(Arrays.asList("IMPLEMENTATION_SEGMENT_BELOW_MINIMUM_USE@SE"), validate(schema, "AAA*1"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            // Parent is mandatory, so the nested level is also
+            "[HL,M] | [HL,M] | A:1:2,B:1:6",
+            // Nested level is only required within the optional parent
+            "[HL]   | [HL,M] | A:0:2,B:0:6",
+            "[HL]   | [!HL]  | A:0:2,B:0:6",
+            "[!HL]  | [!HL]  | A:1:2,B:1:6",
+            // Nested level can not be used without its parent
+            "[.HL]  | [HL,M] | ''" })
+    void testNestedHierarchicalLevels(String parent, String nested, String expected) throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n850=[AAA,M]{A:2" + parent + "{B:3" + nested + "}}"
+                + "\n.SEGS\nAAA=[1]\nHL=[628][734][735]\n.ELMS\n1=AN,1,5\n628=AN,1,12\n734=AN,1,12\n735=ID,1,2"
+                + "\n.CODES\n735=20,22%[20]+850/2///3[22]+850/3///3");
+        assertEquals(expected,
+                     schema.getImplementation().getSequence().stream()
+                             .skip(1)
+                             .map(type -> type.getCode() + ':' + type.getMinOccurs() + ':' + type.getMaxOccurs())
+                             .collect(Collectors.joining(",")));
+    }
+
+    @Test
+    void testAlternatesIdentifiedByComponent() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n850={A:1[AAA,M]}{B:1-10[AAA,M]}"
+                + "\n.SEGS\nAAA=[1][C1,M]\n.COMS\nC1=[1][2,M]\n.ELMS\n1=AN,1,5\n2=ID,1,2"
+                + "\n.CODES\n2=X,Y%[X]+850/1///2-2[Y]+850/2///2-2");
+        Discriminator discriminator = ((LoopImplementation) schema.getImplementation().getSequence().get(1)).getDiscriminator();
+        assertEquals(2, discriminator.getElementPosition());
+        assertEquals(2, discriminator.getComponentPosition());
+        assertEquals(Collections.singleton("Y"), discriminator.getValueSet());
+        assertEquals(Arrays.asList("A", "B"), readLoops(schema, "AAA*1*1:X", "AAA*1*1:Y"));
+    }
+
+    @Test
+    void testAlternateLoopsWithoutDistinctCodesUseStandard() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n850={:1[AAA,M][BBB]}{:1-20[AAA,M][BBB]}"
+                + "\n.SEGS\nAAA=[1][C1]\nBBB=[1]\n.COMS\nC1=[1][1]\n.ELMS\n1=AN,1,5");
+        assertEquals(1, schema.getImplementation().getSequence().size());
+        assertEquals(Collections.emptyList(), validate(schema, "AAA*1*1:2", "BBB*1", "AAA*1*1:2", "BBB*1"));
+    }
+
+    @Test
+    void testAlternateContentAtOtherPositionMerged() throws Exception {
+        // BBB is at a different position in each of the alternates
+        Schema schema = read(X12_HEADER + ".SETS\n100={:1[AAA,M][BBB]}{:1-20[AAA,M]+15[BBB]}" + DICTIONARY);
+        assertEquals(Arrays.asList("AAA:1:1", "BBB:0:1"), describe(child(schema.getStandard(), 0)));
+    }
+
+    @Test
     void testAlternateContentOrderedByPosition() throws Exception {
         // The second alternate omits BBB and has CCC, which is between BBB and DDD
         Schema schema = read(X12_HEADER + ".SETS\n100={:1[AAA,M][BBB,M][DDD,M]}{:1-30[AAA@4]+15[CCC,M]+5[DDD,,5]}"
@@ -458,6 +610,8 @@ class SchemaReaderSEFTest {
             "[1]+//AAA//1                      | 1",
             "[1]+///1/                         | 1",
             "[1]+200/1///1                     | 1,2,3,4",
+            "[1][#1]+100/1///1                 | 1",
+            "[AY:BB]+100/1///1                | AY,AZ,BA,BB",
             "[*]                               | 1,2,3,4" })
     void testCodeSets(String codeSets, String expected) {
         SEFCodes codes = new SEFCodes(new SEFRecord("1:4%" + codeSets, 1, 0), "100");
