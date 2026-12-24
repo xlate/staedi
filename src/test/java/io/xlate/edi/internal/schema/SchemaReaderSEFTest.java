@@ -2,7 +2,9 @@ package io.xlate.edi.internal.schema;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,7 +13,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
@@ -27,6 +31,9 @@ import io.xlate.edi.schema.EDISyntaxRule;
 import io.xlate.edi.schema.EDIType;
 import io.xlate.edi.schema.Schema;
 import io.xlate.edi.schema.SchemaFactory;
+import io.xlate.edi.schema.implementation.Discriminator;
+import io.xlate.edi.schema.implementation.EDITypeImplementation;
+import io.xlate.edi.schema.implementation.LoopImplementation;
 import io.xlate.edi.stream.EDIInputFactory;
 import io.xlate.edi.stream.EDIStreamEvent;
 import io.xlate.edi.stream.EDIStreamReader;
@@ -131,8 +138,8 @@ class SchemaReaderSEFTest {
 
     @Test
     void testLoopIdentifiersAreUnique() throws Exception {
-        Schema schema = read(X12_HEADER + ".SETS\n100=^{:1[AAA]}{:>1-10[AAA@9,M]{0100:2[BBB]}}{BBB:1[BBB]}" + DICTIONARY);
-        assertEquals(Arrays.asList("AAA_LOOP:0:1", "AAA_LOOP_2:1:" + Integer.MAX_VALUE, "BBB_LOOP:0:1"),
+        Schema schema = read(X12_HEADER + ".SETS\n100=^{:1[AAA]{0100:2[BBB]}}{BBB:1[BBB]}[BBB@9]{:>1[AAA,M]}" + DICTIONARY);
+        assertEquals(Arrays.asList("AAA_LOOP:0:1", "BBB_LOOP:0:1", "BBB:0:1", "AAA_LOOP_2:1:" + Integer.MAX_VALUE),
                      describe(schema.getStandard()));
         assertNotNull(schema.getType("0100"));
         assertTrue(schema.containsSegment("AAA"));
@@ -149,7 +156,8 @@ class SchemaReaderSEFTest {
         assertEquals(Arrays.asList("C1:1:1", "E0002:0:3"), describe(child(schema.getStandard(), 0)));
         assertEquals(2, ((EDISimpleType) schema.getType("E0001")).getScale());
         assertEquals(Integer.MAX_VALUE, ((EDISimpleType) schema.getType("E0002")).getMaxLength());
-        assertEquals(2, ((EDISimpleType) schema.getType("E0002")).getValueSet().size());
+        // Includes the code added by the guideline
+        assertEquals(new HashSet<>(Arrays.asList("A", "B", "C")), ((EDISimpleType) schema.getType("E0002")).getValueSet());
     }
 
     @Test
@@ -222,6 +230,194 @@ class SchemaReaderSEFTest {
         assertTrue(thrown.getMessage().contains(message), thrown.getMessage());
     }
 
+    // Implementation guidelines
+
+    @Test
+    void testStandardWithoutGuidelineHasNoImplementation() throws Exception {
+        assertNull(read850().getImplementation());
+    }
+
+    @Test
+    void testAlternateLoopsMergedInStandard() throws Exception {
+        EDIComplexType transaction = readGuideline().getStandard();
+        assertEquals(Arrays.asList("BHT:1:1", "NM1_LOOP:1:2", "HL_LOOP:1:" + Integer.MAX_VALUE), describe(transaction));
+        // PER is only present in the first of the alternates
+        assertEquals(Arrays.asList("NM1:1:1", "PER:0:2"), describe(child(transaction, 1)));
+        EDIComplexType billing = child(transaction, 2);
+        assertEquals(Arrays.asList("HL:1:1", "NM1_LOOP_2:0:2", "SBR:0:1", "2300:0:100"), describe(billing));
+        assertEquals(Arrays.asList("NM1:1:1", "N3:1:1", "N4:0:1", "REF:0:3"), describe(child(billing, 1)));
+    }
+
+    @Test
+    void testAlternateLoopsInImplementation() throws Exception {
+        LoopImplementation implementation = readGuideline().getImplementation();
+        List<EDITypeImplementation> sequence = implementation.getSequence();
+        assertEquals(Arrays.asList("BHT", "1000A", "1000B", "2000A", "2000B"),
+                     sequence.stream().map(EDITypeImplementation::getCode).collect(Collectors.toList()));
+        Discriminator discriminator = ((LoopImplementation) sequence.get(1)).getDiscriminator();
+        assertEquals(1, discriminator.getElementPosition());
+        assertEquals(Collections.singleton("41"), discriminator.getValueSet());
+    }
+
+    @Test
+    void testValidGuidelineTransaction() throws Exception {
+        assertEquals(Collections.emptyList(), validate(readGuideline(), VALID_CLAIM));
+    }
+
+    @Test
+    void testLoopCodesReportedForAlternates() throws Exception {
+        assertEquals(Arrays.asList("1000A", "1000B", "2000A", "2010AA", "2010AB", "2000B", "2300", "2300", "2000A", "2010AA"),
+                     readLoops(readGuideline(), VALID_CLAIM));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            // Receiver is missing
+            "NM1*40*2*RECEIVER | '' | IMPLEMENTATION_LOOP_OCCURS_UNDER_MINIMUM_TIMES@SE",
+            // Submitter contact is mandatory, but only for the submitter
+            "PER*IC*CONTACT | '' | IMPLEMENTATION_SEGMENT_BELOW_MINIMUM_USE@NM1",
+            // Dictionary code not used by any of the alternates
+            "NM1*40*2*RECEIVER | NM1*IL*2*RECEIVER | IMPLEMENTATION_UNUSED_SEGMENT_PRESENT@NM1;IMPLEMENTATION_LOOP_OCCURS_UNDER_MINIMUM_TIMES@SE",
+            // Element removed by a mask
+            "NM1*87*2*PAY TO | NM1*87*2*PAY TO*FIRST | IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT@NM14",
+            // Element made mandatory by a mask
+            "NM1*85*2*BILLING | NM1*85*2 | REQUIRED_DATA_ELEMENT_MISSING@NM13",
+            // Code attached to the segment dictionary
+            "CLM*A1*100 | CLM*A1*100*9 | IMPLEMENTATION_INVALID_CODE_VALUE@CLM3",
+            // Segment not used
+            "N3*PO BOX 1 | N3*PO BOX 1~N4*CITY | IMPLEMENTATION_UNUSED_SEGMENT_PRESENT@N4" })
+    void testInvalidGuidelineTransaction(String original, String replacement, String errors) throws Exception {
+        String claim = String.join("~", VALID_CLAIM) + '~';
+        String modified = claim.replaceFirst(Pattern.quote(original + '~'), replacement.isEmpty() ? "" : replacement + '~');
+        assertNotEquals(claim, modified);
+        assertEquals(Arrays.asList(errors.split(";")), validate(readGuideline(), modified.split("~")));
+    }
+
+    @Test
+    void testAlternatesWithoutDistinctCodesUseStandard() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n850=[AAA,M][AAA*1@9,,2]" + DICTIONARY.replace("AAA=[1,M]", "AAA=[1,M][1],.@"));
+        assertEquals(Arrays.asList("AAA:1:3"), describe(schema.getStandard()));
+        assertEquals(1, schema.getImplementation().getSequence().size());
+        assertEquals(Collections.emptyList(), validate(schema, "AAA*1", "AAA*2", "AAA*3"));
+    }
+
+    @Test
+    void testAlternateContentOrderedByPosition() throws Exception {
+        // The second alternate omits BBB and has CCC, which is between BBB and DDD
+        Schema schema = read(X12_HEADER + ".SETS\n100={:1[AAA,M][BBB,M][DDD,M]}{:1-30[AAA@4]+15[CCC,M]+5[DDD,,5]}"
+                + "\n.SEGS\nAAA=[1]\nBBB=[1]\nCCC=[1]\nDDD=[1]\n.ELMS\n1=ID,1,2\n.CODES\n1=A,B%[A]+100/1///1[B]+100/4///1");
+        assertEquals(Arrays.asList("AAA:1:1", "BBB:0:1", "CCC:0:1", "DDD:0:5"), describe(child(schema.getStandard(), 0)));
+        assertEquals(Arrays.asList("AAA_LOOP-1", "AAA_LOOP-2"),
+                     schema.getImplementation().getSequence().stream()
+                             .map(EDITypeImplementation::getCode)
+                             .collect(Collectors.toList()));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "[(1)2:3{X}]+100/1///1             | 2,3,X",
+            "[*{X}]+100/1///1                  | 1,2,3,4,X",
+            "[-2,3]+100/1///1                  | 1,4",
+            "[-4][#1,4]+100/1///1              | 1,2,3,4",
+            "[1,2][#1,-2]+200/1///1+100/1///1  | 1",
+            "[1]+//AAA//1[2]+100/1///1         | 2",
+            "[1]+//AAA//1                      | 1",
+            "[1]+///1/                         | 1",
+            "[1]+200/1///1                     | 1,2,3,4",
+            "[*]                               | 1,2,3,4" })
+    void testCodeSets(String codeSets, String expected) {
+        SEFCodes codes = new SEFCodes(new SEFRecord("1:4%" + codeSets, 1, 0), "100");
+        assertEquals(new HashSet<>(Arrays.asList(expected.split(","))),
+                     codes.getValues("100/1///1", "//AAA//1", "///1/").keySet());
+    }
+
+    @Test
+    void testPartitionedCodeSets() {
+        // Example from the SEF specification
+        SEFCodes codes = new SEFCodes(new SEFRecord("AMM,AMP,BAG,BAL,SLP,SRW,WRP|01,04,07,10,48:55"
+                + "%[AMM,AMP|01,07,50,53]+1/1///1[#1|SLP]+1/2///1[#2|MIX,SRW|54]+1/3///1", 1, 0), "1");
+        assertEquals(2 + 2 * 4, codes.getValues("1/1///1").size());
+        assertEquals(3 + 3 * 4, codes.getValues("1/2///1").size());
+        assertEquals(5 + 5 * 5, codes.getValues("1/3///1").size());
+        assertTrue(codes.getValues("1/3///1").containsKey("MIX54"));
+        assertTrue(codes.getStandardValues().containsKey("MIX54"));
+    }
+
+    @Test
+    void testEmptyCodeSetAllowsAnyValue() {
+        SEFCodes codes = new SEFCodes(new SEFRecord("1:4%[]+1/1///1", 1, 0), "1");
+        assertTrue(codes.getValues("1/1///1").isEmpty());
+        assertTrue(codes.getStandardValues().isEmpty());
+        assertEquals(4, codes.getValues("1/2///1").size());
+    }
+
+    @Test
+    void testTransactionSetSelectedByTransactionType() throws Exception {
+        SchemaFactory factory = SchemaFactory.newFactory();
+        String sef = X12_HEADER + ".SETS\n810=[BBB,M]\n850=[AAA,M]" + DICTIONARY;
+
+        try (EDIStreamReader reader = EDIInputFactory.newFactory()
+                .createEDIStreamReader(stream(interchange("AAA*1")))) {
+            while (reader.next() != EDIStreamEvent.START_TRANSACTION) {
+                // Continue to the transaction
+            }
+
+            factory.setProperty(SchemaReaderSEF.TRANSACTION_SET_PROPERTY, reader.getTransactionType());
+            reader.setTransactionSchema(factory.createSchema(stream(sef)));
+
+            while (reader.hasNext()) {
+                assertFalse(reader.next().isError());
+            }
+        }
+    }
+
+    static final String[] VALID_CLAIM = {
+            "BHT*0019",
+            "NM1*41*2*SUBMITTER",
+            "PER*IC*CONTACT",
+            "NM1*40*2*RECEIVER",
+            "HL*1**20*1",
+            "NM1*85*2*BILLING",
+            "N3*1 MAIN STREET",
+            "REF*EI*123456789",
+            "REF*0B*LICENSE",
+            "REF*1G*UPIN",
+            "NM1*87*2*PAY TO",
+            "N3*PO BOX 1",
+            "HL*2*1*22*0",
+            "SBR*P",
+            "CLM*A1*100",
+            "CLM*A2*200*1",
+            "HL*3**20*1",
+            "NM1*85*2*BILLING",
+            "N3*2 MAIN STREET",
+            "REF*SY*987654321"
+    };
+
+    static Schema readGuideline() throws EDISchemaException {
+        return SchemaFactory.newFactory()
+                .createSchema(SchemaReaderSEFTest.class.getResource("/sef/837-guideline.sef"));
+    }
+
+    static List<String> readLoops(Schema schema, String... segments) throws Exception {
+        List<String> loops = new ArrayList<>();
+
+        try (EDIStreamReader reader = EDIInputFactory.newFactory()
+                .createEDIStreamReader(stream(interchange(segments)))) {
+            while (reader.hasNext()) {
+                EDIStreamEvent event = reader.next();
+
+                if (event == EDIStreamEvent.START_TRANSACTION) {
+                    reader.setTransactionSchema(schema);
+                } else if (event == EDIStreamEvent.START_LOOP) {
+                    loops.add(reader.getReferenceCode());
+                }
+            }
+        }
+
+        return loops;
+    }
+
     static Schema read850() throws EDISchemaException {
         return SchemaFactory.newFactory()
                 .createSchema(SchemaReaderSEFTest.class.getResource("/sef/850-minimal.sef"));
@@ -255,15 +451,18 @@ class SchemaReaderSEFTest {
         return rules;
     }
 
-    static List<String> validate(Schema schema, String... segments) throws Exception {
-        String data = "ISA*00*          *00*          *ZZ*SENDER         *ZZ*RECEIVER       *270104*0100*U*00401*000000001*0*T*:~"
+    static String interchange(String... segments) {
+        return "ISA*00*          *00*          *ZZ*SENDER         *ZZ*RECEIVER       *270104*0100*U*00401*000000001*0*T*:~"
                 + "GS*PO*SENDER*RECEIVER*20270104*0100*1*X*004010~"
                 + "ST*850*0001~"
                 + String.join("~", segments)
                 + "~SE*" + (segments.length + 2) + "*0001~GE*1*1~IEA*1*000000001~";
+    }
+
+    static List<String> validate(Schema schema, String... segments) throws Exception {
         List<String> errors = new ArrayList<>();
 
-        try (EDIStreamReader reader = EDIInputFactory.newFactory().createEDIStreamReader(stream(data))) {
+        try (EDIStreamReader reader = EDIInputFactory.newFactory().createEDIStreamReader(stream(interchange(segments)))) {
             while (reader.hasNext()) {
                 EDIStreamEvent event = reader.next();
 
