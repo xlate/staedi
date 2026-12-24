@@ -27,19 +27,19 @@ class SEFImplementationBuilder {
 
     private final String transactionSet;
     private final Function<EDIType, SEFStructure> structures;
-    private final Function<String, SEFElement> elements;
+    private final Function<String, SEFElement> dictionary;
     private final Function<String, SEFCodes> codes;
     private final Set<String> ignored;
     private boolean guideline = false;
 
     SEFImplementationBuilder(String transactionSet,
             Function<EDIType, SEFStructure> structures,
-            Function<String, SEFElement> elements,
+            Function<String, SEFElement> dictionary,
             Function<String, SEFCodes> codes,
             Set<String> ignored) {
         this.transactionSet = transactionSet;
         this.structures = structures;
-        this.elements = elements;
+        this.dictionary = dictionary;
         this.codes = codes;
         this.ignored = ignored;
     }
@@ -238,7 +238,7 @@ class SEFImplementationBuilder {
         }
 
         // The standard may allow other lengths for use elsewhere, so those of the dictionary are always given
-        final SEFElement definition = elements.apply(entry.id);
+        final SEFElement definition = dictionary.apply(entry.id);
 
         ElementImpl element = new ElementImpl(minOccurs,
                                               entry.maxOccurs,

@@ -66,6 +66,14 @@ class SEFCodes {
     }
 
     /**
+     * @return true when codes are given by the dictionary or for any location
+     */
+    boolean hasCodes() {
+        return dictionary.stream().anyMatch(codes -> !codes.isEmpty())
+                || attached.values().stream().anyMatch(codes -> !codes.isEmpty());
+    }
+
+    /**
      * Codes to be accepted by the standard, empty when any value is allowed.
      */
     Map<String, String> getStandardValues() {

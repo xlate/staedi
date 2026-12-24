@@ -287,6 +287,74 @@ class SchemaReaderSEFTest {
                      readLoops(readGuideline(), VALID_CLAIM));
     }
 
+    @Test
+    void testHierarchicalLoopsNestedWhenReading() throws Exception {
+        List<String> levels = new ArrayList<>();
+
+        try (EDIStreamReader reader = EDIInputFactory.newFactory()
+                .createEDIStreamReader(stream(interchange(VALID_CLAIM)))) {
+            while (reader.hasNext()) {
+                EDIStreamEvent event = reader.next();
+
+                if (event == EDIStreamEvent.START_TRANSACTION) {
+                    reader.setTransactionSchema(readGuideline());
+                } else if ((event == EDIStreamEvent.START_LOOP || event == EDIStreamEvent.END_LOOP)
+                        && reader.getReferenceCode().startsWith("2000")) {
+                    levels.add((event == EDIStreamEvent.START_LOOP ? "+" : "-") + reader.getReferenceCode());
+                }
+            }
+        }
+
+        assertEquals(Arrays.asList("+2000A", "+2000B", "-2000B", "-2000A", "+2000A", "-2000A"), levels);
+    }
+
+    @Test
+    void testUnnamedAlternateLoopCodes() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n850={:1[AAA,M][BBB]}{:1-10[AAA@3,M]}"
+                + "\n.SEGS\nAAA=[1,M]\nBBB=[1]\n.ELMS\n1=ID,1,2\n.CODES\n1=A,B%[A]+850/1///1[B]+850/3///1");
+        assertEquals(Arrays.asList("AAA_LOOP-1", "AAA_LOOP-2"), readLoops(schema, "AAA*A", "BBB*A", "AAA*B"));
+    }
+
+    @Test
+    void testEdifactMessageValidation() throws Exception {
+        // Two NAD groups, for the buyer (BY) and supplier (SU)
+        String sef = EDIFACT_HEADER
+                + ".SETS\nORDERS=^[UNH,M][BGM,M]{:1[NAD,M]}{:1-20[NAD@6,M]}^[UNS,M][UNT,M]"
+                + "\n.SEGS\nBGM=[C002][1004]\nNAD=[3035,M][C082]\nUNS=[0081,M]"
+                + "\n.COMS\nC002=[1001,M][1131]\nC082=[3039,M][1131][3055]"
+                + "\n.ELMS\n0081=A,1,1\n1001=AN,1,3\n1004=AN,1,35\n1131=AN,1,3\n3035=AN,1,3\n3039=AN,1,17\n3055=AN,1,3"
+                + "\n.CODES\n1001=220\n3035=BY,DP,SU%[BY]+ORDERS/4///1[SU]+ORDERS/6///1";
+
+        assertEquals(Collections.emptyList(),
+                     validateMessage(sef, "BGM+220+PO1", "NAD+BY+123::9", "NAD+SU+456::9", "UNS+S"));
+        assertEquals(Arrays.asList("INVALID_CODE_VALUE@BGM1", "IMPLEMENTATION_UNUSED_SEGMENT_PRESENT@NAD",
+                                   "IMPLEMENTATION_LOOP_OCCURS_UNDER_MINIMUM_TIMES@UNT"),
+                     validateMessage(sef, "BGM+999+PO1", "NAD+BY+123::9", "NAD+DP+456::9", "UNS+S"));
+    }
+
+    static List<String> validateMessage(String sef, String... segments) throws Exception {
+        String data = "UNB+UNOA:3+SENDER+RECEIVER+270104:0100+1'UNH+1+ORDERS:D:96A:UN'"
+                + String.join("'", segments)
+                + "'UNT+" + (segments.length + 2) + "+1'UNZ+1+1'";
+        List<String> errors = new ArrayList<>();
+
+        try (EDIStreamReader reader = EDIInputFactory.newFactory().createEDIStreamReader(stream(data))) {
+            while (reader.hasNext()) {
+                EDIStreamEvent event = reader.next();
+
+                if (event == EDIStreamEvent.START_TRANSACTION) {
+                    Schema schema = SchemaFactory.newFactory().createSchema(stream(sef), reader.getTransactionType());
+                    reader.setTransactionSchema(schema);
+                } else if (event.isError()) {
+                    errors.add(reader.getErrorType() + "@" + reader.getLocation().getSegmentTag()
+                            + (event == EDIStreamEvent.SEGMENT_ERROR ? "" : reader.getLocation().getElementPosition()));
+                }
+            }
+        }
+
+        return errors;
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             // Receiver is missing
