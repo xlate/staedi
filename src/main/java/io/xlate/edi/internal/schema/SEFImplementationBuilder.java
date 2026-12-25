@@ -73,6 +73,7 @@ class SEFImplementationBuilder {
 
     private List<EDITypeImplementation> buildAlternates(List<SEFNode> alternates, EDIReference standard) {
         List<SEFNode> used = alternates.stream().filter(SEFNode::isUsed).collect(Collectors.toList());
+        used.forEach(this::checkRequirement);
 
         if (alternates.size() > 1 || used.isEmpty()) {
             guideline = true;
@@ -81,10 +82,6 @@ class SEFImplementationBuilder {
         List<List<EDITypeImplementation>> elements = new ArrayList<>(used.size());
 
         for (SEFNode node : used) {
-            if (node.userRequirement == '.') {
-                ignored.add("mandatory " + (node.loop ? "loop " : "segment ") + node.tag + " marked as not used");
-            }
-
             SEFNode segment = node.loop ? node.children.get(0) : node;
             elements.add(buildElements(segment));
         }
@@ -109,6 +106,16 @@ class SEFImplementationBuilder {
         }
 
         return implementations;
+    }
+
+    /**
+     * Report a mandatory segment or loop that the guideline does not use, which
+     * is still required.
+     */
+    private void checkRequirement(SEFNode node) {
+        if (node.userRequirement == '.') {
+            ignored.add("mandatory " + (node.loop ? "loop " : "segment ") + node.tag + " marked as not used");
+        }
     }
 
     private LoopImpl buildLoop(SEFNode node,
