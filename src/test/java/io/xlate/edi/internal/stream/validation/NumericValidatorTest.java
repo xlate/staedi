@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -127,6 +128,24 @@ class NumericValidatorTest implements ValueSetTester {
         StringBuilder output = new StringBuilder();
         v.format(dialect, element, "1234F", output);
         assertHasError(v, dialect, element, output, EDIStreamValidationError.INVALID_CHARACTER_DATA);
+    }
+
+    @Test
+    void testFormatInvalidCharacterDataPaddedToMinimumOnly() {
+        EDISimpleType element = mock(EDISimpleType.class);
+        when(element.getMinLength(anyString())).thenCallRealMethod();
+        when(element.getMaxLength(anyString())).thenCallRealMethod();
+        when(element.getValueSet(anyString())).thenCallRealMethod();
+
+        when(element.getMinLength()).thenReturn(4L);
+        when(element.getMaxLength()).thenReturn(4L);
+        ElementValidator v = new NumericValidator();
+        StringBuilder output = new StringBuilder();
+        v.format(dialect, element, "1F", output);
+        assertEquals("001F", output.toString());
+        List<EDIStreamValidationError> errors = new ArrayList<>();
+        v.validate(dialect, element, output, errors);
+        assertEquals(Collections.singletonList(EDIStreamValidationError.INVALID_CHARACTER_DATA), errors);
     }
 
     @Test

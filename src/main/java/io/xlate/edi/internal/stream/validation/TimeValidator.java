@@ -41,7 +41,7 @@ class TimeValidator extends ElementValidator {
 
         result.append(value);
 
-        for (long i = length, min = element.getMinLength(); i < min; i++) {
+        for (long i = length, min = element.getMinLength(dialect.getTransactionVersionString()); i < min; i++) {
             result.append('0');
         }
     }
