@@ -1,5 +1,6 @@
 package io.xlate.edi.internal.schema;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -19,10 +20,14 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -529,6 +534,140 @@ class SchemaReaderSEFTest {
         assertEquals(Collections.emptyList(), validate(schema, "AAA*1*1:2", "BBB*1*1"));
         assertEquals(Arrays.asList("IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT@BBB2"),
                      validate(schema, "AAA*1*1:2", "BBB*1*1:2"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "[AAA,M][.BBB,M]           | mandatory segment BBB marked as not used",
+            "[AAA,M]{:5[.BBB,M]}       | mandatory loop BBB marked as not used",
+            // Optional, or within a loop that is not used
+            "[AAA,M][.BBB]             | ",
+            "[AAA,M]{:5[.BBB][.AAA,M]} | " })
+    void testMandatoryMarkedNotUsed(String transaction, String warning) {
+        List<String> warnings = readWarnings(() -> {
+            Schema schema = read(X12_HEADER + ".SETS\n850=" + transaction + DICTIONARY);
+
+            if (warning != null) {
+                assertEquals(Collections.emptyList(), validate(schema, "AAA*1", "BBB*1"));
+                assertEquals(Arrays.asList("MANDATORY_SEGMENT_MISSING@SE"), validate(schema, "AAA*1"));
+
+                // Not required once it is optional in the standard
+                Schema optional = read(X12_HEADER + ".SETS\n850=" + transaction.replace(".BBB,M", ".BBB,O") + DICTIONARY);
+                assertEquals(Collections.emptyList(), validate(optional, "AAA*1"));
+                assertEquals(Arrays.asList("IMPLEMENTATION_UNUSED_SEGMENT_PRESENT@BBB"), validate(optional, "AAA*1", "BBB*1"));
+            }
+        });
+
+        if (warning == null) {
+            assertEquals(Collections.emptyList(), warnings);
+        } else {
+            assertEquals(1, warnings.size());
+            assertTrue(warnings.get(0).contains(warning), warnings.get(0));
+        }
+    }
+
+    static final String[] VALID_ORDER = {
+            "BEG*00*NE*PO1**20270104",
+            "REF*VN*1",
+            "ITD*01",
+            "AMT*TT*100",
+            "REF*DP*2",
+            "FA1*DE",
+            "FA2*AA*3",
+            "N1*ST*SHIP TO",
+            "PO1**10*EA***UP*012345678905",
+            "MEA****EA:2",
+            "PID*F",
+            "CTT*1",
+            "AMT*TT*100"
+    };
+
+    @Test
+    void testPurchaseOrderGuidelineStructure() throws Exception {
+        Schema schema = readOrderGuideline();
+        EDIComplexType transaction = schema.getStandard();
+        assertEquals(Arrays.asList("BEG:1:1", "CUR:0:1", "REF:0:" + Integer.MAX_VALUE, "PER:0:3", "SAC_LOOP:0:25",
+                                   "ITD:0:" + Integer.MAX_VALUE, "AMT_LOOP:0:" + Integer.MAX_VALUE, "N1_LOOP:0:1",
+                                   "PO1_LOOP:1:1000", "CTT_LOOP:0:1"),
+                     describe(transaction));
+        assertEquals(Arrays.asList("AMT:1:1", "REF:0:" + Integer.MAX_VALUE, "DTM:0:1", "FA1_LOOP:0:" + Integer.MAX_VALUE),
+                     describe(child(transaction, 6)));
+        assertEquals(25, ((EDIComplexType) schema.getType("PO1")).getReferences().size());
+        assertEquals(15, ((EDIComplexType) schema.getType("C001")).getReferences().size());
+        assertEquals(Arrays.asList("BEG", "REF", "ITD", "AMT_LOOP", "N1_LOOP", "PO1_LOOP", "CTT_LOOP"),
+                     schema.getImplementation().getSequence().stream()
+                             .map(EDITypeImplementation::getCode)
+                             .collect(Collectors.toList()));
+    }
+
+    @Test
+    void testValidPurchaseOrder() throws Exception {
+        assertEquals(Collections.emptyList(), validate(readOrderGuideline(), VALID_ORDER));
+    }
+
+    @Test
+    void testRulesNotEnforcedAreLogged() {
+        List<String> warnings = readWarnings(SchemaReaderSEFTest::readOrderGuideline);
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).endsWith(": .SEMREFS, .VALREFS"), warnings.get(0));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "BEG*00*NE*PO1**20270104 | BEG*00*NE*PO1*2*20270104 | IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT@BEG4",
+            "REF*VN*1 | REF*VN*1~PER*IC*NAME | IMPLEMENTATION_UNUSED_SEGMENT_PRESENT@PER",
+            "REF*DP*2 | REF*VN*2 | IMPLEMENTATION_INVALID_CODE_VALUE@REF1",
+            "N1*ST*SHIP TO | N1*BT*BILL TO | IMPLEMENTATION_INVALID_CODE_VALUE@N11",
+            "PO1**10*EA***UP*012345678905 | PO1**10*EA | REQUIRED_DATA_ELEMENT_MISSING@PO16;REQUIRED_DATA_ELEMENT_MISSING@PO17",
+            "MEA****EA:2 | MEA****EA | REQUIRED_DATA_ELEMENT_MISSING@MEA4",
+            "MEA****EA:2 | MEA****LB:2 | IMPLEMENTATION_INVALID_CODE_VALUE@MEA4",
+            "PID*F | '' | IMPLEMENTATION_LOOP_OCCURS_UNDER_MINIMUM_TIMES@CTT",
+            "CTT*1~AMT*TT*100 | '' | IMPLEMENTATION_LOOP_OCCURS_UNDER_MINIMUM_TIMES@SE",
+            "CTT*1~AMT*TT*100 | CTT*1~AMT*TT*100*C | IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT@AMT3" })
+    void testInvalidPurchaseOrder(String original, String replacement, String errors) throws Exception {
+        String order = String.join("~", VALID_ORDER) + '~';
+        String modified = order.replaceFirst(Pattern.quote(original + '~'), replacement.isEmpty() ? "" : replacement + '~');
+        assertNotEquals(order, modified);
+        assertEquals(Arrays.asList(errors.split(";")), validate(readOrderGuideline(), modified.split("~")));
+    }
+
+    static Schema readOrderGuideline() throws EDISchemaException {
+        return SchemaFactory.newFactory()
+                .createSchema(SchemaReaderSEFTest.class.getResource("/sef/850-guideline.sef"));
+    }
+
+    static List<String> readWarnings(Executable action) {
+        List<String> messages = Collections.synchronizedList(new ArrayList<>());
+        Logger logger = Logger.getLogger(SchemaReaderSEF.class.getName());
+        long thread = Thread.currentThread().getId();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord logged) {
+                if (Thread.currentThread().getId() == thread) {
+                    messages.add(logged.getMessage());
+                }
+            }
+
+            @Override
+            public void flush() {
+                // Nothing is buffered
+            }
+
+            @Override
+            public void close() {
+                // Nothing to close
+            }
+        };
+
+        logger.addHandler(handler);
+
+        try {
+            assertDoesNotThrow(action);
+        } finally {
+            logger.removeHandler(handler);
+        }
+
+        return messages;
     }
 
     @Test

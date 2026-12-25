@@ -92,6 +92,7 @@ These parts of a guide are not enforced. StAEDI logs a warning when a file conta
 
 - Value lists (`.VALREFS` and `.VALLISTS`)
 - Semantic rules (`.SEMREFS`)
+- "Not used" markings on mandatory segments and loops (see [below](#mandatory-segments-marked-as-not-used))
 
 These are not enforced, and no warning is logged:
 
@@ -103,6 +104,17 @@ These are not enforced, and no warning is logged:
 Names, descriptions, and notes (`.TEXT` sections) are not read.
 
 Fixed-length, GENCOD, and TRADACOMS files are rejected with an `EDISchemaException`.
+
+### Mandatory segments marked as not used
+
+A guide can mark a segment as not used even though the standard makes it mandatory. For example, `[.TD1,M]` in the `.SETS` section means that `TD1` is mandatory (`M`) in the standard, but the guide does not use it (`.`). StAEDI follows the standard and ignores the "not used" marking. The same applies to loops.
+
+If your guide does this:
+
+- Data **without** the segment, as the guide intends, is reported as an error: `MANDATORY_SEGMENT_MISSING`.
+- Data **with** the segment is accepted, although the guide says not to send it.
+
+When the schema is loaded, StAEDI logs a warning that names each segment or loop affected. To accept data without the segment, change `M` to `O` in your copy of the SEF file: `[.TD1,O]`. Data with the segment is then reported as `IMPLEMENTATION_UNUSED_SEGMENT_PRESENT`.
 
 ### Differences from the published standard
 
