@@ -81,6 +81,10 @@ class SEFImplementationBuilder {
         List<List<EDITypeImplementation>> elements = new ArrayList<>(used.size());
 
         for (SEFNode node : used) {
+            if (node.userRequirement == '.') {
+                ignored.add("mandatory " + (node.loop ? "loop " : "segment ") + node.tag + " marked as not used");
+            }
+
             SEFNode segment = node.loop ? node.children.get(0) : node;
             elements.add(buildElements(segment));
         }
