@@ -19,6 +19,8 @@ import java.io.OutputStream;
 
 import javax.xml.stream.XMLStreamWriter;
 
+import io.xlate.edi.schema.Schema;
+
 /**
  * Defines an abstract implementation of a factory for getting EDIStreamWriters
  * and XMLStreamWriters (wrapping an existing EDIStreamWriter). An EDIOutputErrorReporter
@@ -59,6 +61,30 @@ public abstract class EDIOutputFactory extends PropertySupport {
      * @since 1.11
      */
     public static final String FORMAT_ELEMENTS = "io.xlate.edi.stream.FORMAT_ELEMENTS";
+
+    /**
+     * <p>
+     * When set to false, control structures, segments, elements, and codes will
+     * not be validated unless a user-provided control schema has been set using
+     * {@link EDIStreamWriter#setControlSchema(Schema)}.
+     *
+     * <p>
+     * When set to true AND no user-provided control schema has been set, the
+     * writer will attempt to find a known control schema for the EDI dialect and
+     * version written in the interchange header to be used for control structure
+     * validation. The version is not known until the header is written, so the
+     * header segment itself is not validated until its end. Any errors in its
+     * elements are reported by {@link EDIStreamWriter#writeEndSegment()} rather than
+     * as each is written, and the elements are not padded when
+     * {@link #FORMAT_ELEMENTS} is enabled.
+     *
+     * <p>
+     * Default value is false.
+     *
+     * @see EDIInputFactory#EDI_VALIDATE_CONTROL_STRUCTURE
+     * @since 1.29
+     */
+    public static final String EDI_VALIDATE_CONTROL_STRUCTURE = "io.xlate.edi.stream.EDI_VALIDATE_CONTROL_STRUCTURE";
 
     /**
      * Create a new instance of the factory. This static method creates a new

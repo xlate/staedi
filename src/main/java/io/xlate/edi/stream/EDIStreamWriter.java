@@ -78,7 +78,10 @@ public interface EDIStreamWriter extends AutoCloseable {
      * <p>
      * A built-in control schema may be obtained from
      * {@link io.xlate.edi.schema.SchemaFactory#getControlSchema(String, String[])
-     * SchemaFactory#getControlSchema} to pass to this method.
+     * SchemaFactory#getControlSchema} to pass to this method. Alternatively, the
+     * writer selects one itself when
+     * {@link EDIOutputFactory#EDI_VALIDATE_CONTROL_STRUCTURE} is enabled and this
+     * method has not been called.
      *
      * @param controlSchema
      *            the schema instance to use for validation of control

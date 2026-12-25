@@ -6,7 +6,18 @@ Writing EDI is done by calling `EDIStreamWriter` methods in the order the segmen
 
 ## Control schemas
 
-Setting a control schema lets the writer validate the envelope segments and fill in formatting rules from the schema. A control schema is looked up by standard and version:
+A control schema lets the writer validate the envelope segments. It is also required for validation with a transaction schema. The writer does not use a control schema by default.
+
+To have the writer select a bundled control schema using the version in the interchange header, enable `EDI_VALIDATE_CONTROL_STRUCTURE` before creating the writer:
+
+```java
+EDIOutputFactory factory = EDIOutputFactory.newFactory();
+factory.setProperty(EDIOutputFactory.EDI_VALIDATE_CONTROL_STRUCTURE, true);
+```
+
+The version is not known until the header (`ISA`, `UNB`, or `STX`) is written, so **the header is not validated until the end of the segment**. Its elements are accepted as they are written, and any errors in them are reported together when `writeEndSegment` is called. Later segments are validated as each element is written. If no bundled schema matches the version, the writer logs a warning and continues without validating.
+
+Alternatively, look up a control schema by standard and version and set it before starting the interchange. Do this if you use `FORMAT_ELEMENTS` and need the elements of the interchange header to be padded:
 
 ```java
 SchemaFactory schemaFactory = SchemaFactory.newFactory();
@@ -55,7 +66,7 @@ public class WriteInterchangeAcknowledgement {
               .writeElement("ReceiverID     ")
               .writeElement("ZZ")
               .writeElement("Sender         ")
-              .writeElement("203001")
+              .writeElement("200301")
               .writeElement("1430")
               .writeElement("^")
               .writeElement("00501")
@@ -74,7 +85,7 @@ public class WriteInterchangeAcknowledgement {
               .writeEndSegment();
 
         writer.writeStartSegment("IEA")
-              .writeElement("1")
+              .writeElement("0")
               .writeElement("000000001")
               .writeEndSegment();
 
@@ -195,7 +206,7 @@ writer.close();
 
 ## Writer validation
 
-When you set a control schema or a transaction schema, the writer validates each element against it as it is written. Errors are thrown as `EDIValidationException`, or passed to an `EDIOutputErrorReporter` if one is registered. See [Error handling](errors.md).
+When a control schema is in use, the writer validates each element against it, or against the transaction schema within a transaction, as it is written. A transaction schema has no effect without a control schema. Errors are thrown as `EDIValidationException`, or passed to an `EDIOutputErrorReporter` if one is registered. See [Error handling](errors.md).
 
 ## Output options
 
