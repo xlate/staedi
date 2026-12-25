@@ -62,6 +62,7 @@ try (InputStream stream = new FileInputStream("interchange.edi");
 - [Writing EDI](docs/writing.md): generating interchanges, with X12 and EDIFACT examples
 - [Error Handling](docs/errors.md): error events, error reporters, and exceptions
 - [Validation](docs/validation.md): transaction and implementation schemas
+- [SEF Schemas](docs/sef.md): validating with Standard Exchange Format (SEF) files
 - [JSON Conversion](docs/json-conversion.md): reading EDI as Jakarta JSON, javax JSON, or Jackson
 - [XML](docs/xml.md): reading and writing EDI through StAX
 - [Configuration](docs/configuration.md): every reader and writer property

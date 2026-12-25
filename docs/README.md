@@ -12,6 +12,7 @@ Guides for using StAEDI to read, write, and validate EDI in Java. For an overvie
 - **[Writing EDI](writing.md)**: writing an interchange segment by segment, with X12 and EDIFACT examples
 - **[Error Handling](errors.md)**: error events, error reporters, writer exceptions, and error types
 - **[Validation](validation.md)**: schemas, control and transaction schemas, and implementation schemas
+- **[SEF Schemas](sef.md)**: validating with Standard Exchange Format (SEF) files
 - **[JSON Conversion](json-conversion.md)**: reading EDI as Jakarta JSON, javax JSON, or Jackson
 - **[XML](xml.md)**: reading and writing EDI through StAX
 

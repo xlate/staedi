@@ -51,6 +51,48 @@ public interface SchemaFactory {
     public abstract Schema createSchema(InputStream stream) throws EDISchemaException;
 
     /**
+     * Create a schema for one of the transactions defined by the resource at the
+     * location given. See {@link #createSchema(InputStream, String)}.
+     *
+     * @param location
+     *            location of the schema
+     * @param transactionType
+     *            type of the transaction, for example 850 for X12 or ORDERS for
+     *            EDIFACT. When null, the schema must define a single transaction.
+     * @return the schema for the transaction
+     * @throws EDISchemaException
+     *             when the schema can not be read or does not define the
+     *             transaction
+     *
+     * @since 1.29
+     */
+    public abstract Schema createSchema(URL location, String transactionType) throws EDISchemaException;
+
+    /**
+     * Create a schema for one of the transactions defined by the stream. A
+     * Standard Exchange Format (SEF) file may define several transactions, each
+     * identified by its type. The transaction type is ignored for XML schemas,
+     * which define a single transaction and do not identify its type.
+     *
+     * The type of the transaction being read is available from
+     * {@link io.xlate.edi.stream.EDIStreamReader#getTransactionType()} starting
+     * with the START_TRANSACTION event.
+     *
+     * @param stream
+     *            stream containing the schema
+     * @param transactionType
+     *            type of the transaction, for example 850 for X12 or ORDERS for
+     *            EDIFACT. When null, the schema must define a single transaction.
+     * @return the schema for the transaction
+     * @throws EDISchemaException
+     *             when the schema can not be read or does not define the
+     *             transaction
+     *
+     * @since 1.29
+     */
+    public abstract Schema createSchema(InputStream stream, String transactionType) throws EDISchemaException;
+
+    /**
      * Retrieve the control schema for the provided standard and version. This
      * method loads an internal, immutable schema provided by StAEDI.
      *

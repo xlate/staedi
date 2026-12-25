@@ -14,6 +14,9 @@ public class ElementImpl extends BaseImpl<EDISimpleType> implements ElementImple
     private static final String TOSTRING_FORMAT = "typeId: %s, minOccurs: %d, maxOccurs: %d, position: %d, values: %s, standard: { %s }";
     private final int position;
     private final Map<String, String> values;
+    /** Negative when the same as the standard */
+    private final long minLength;
+    private final long maxLength;
 
     public ElementImpl(int minOccurs,
             int maxOccurs,
@@ -22,11 +25,26 @@ public class ElementImpl extends BaseImpl<EDISimpleType> implements ElementImple
             Map<String, String> values,
             String title,
             String description) {
+        this(minOccurs, maxOccurs, typeId, position, -1, -1, values, title, description);
+    }
+
+    @SuppressWarnings("java:S107")
+    public ElementImpl(int minOccurs,
+            int maxOccurs,
+            String typeId,
+            int position,
+            long minLength,
+            long maxLength,
+            Map<String, String> values,
+            String title,
+            String description) {
         super(title, description);
         super.minOccurs = minOccurs;
         super.maxOccurs = maxOccurs;
         super.typeId = typeId;
         this.position = position;
+        this.minLength = minLength;
+        this.maxLength = maxLength;
         this.values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
     }
 
@@ -35,6 +53,8 @@ public class ElementImpl extends BaseImpl<EDISimpleType> implements ElementImple
         this.setStandardReference(standardReference);
         this.typeId = standard.getId();
         this.position = position;
+        this.minLength = -1;
+        this.maxLength = -1;
         this.values = standard.getValues();
     }
 
@@ -42,12 +62,14 @@ public class ElementImpl extends BaseImpl<EDISimpleType> implements ElementImple
     public boolean equals(Object o) {
         return super.equals(o) &&
                 Objects.equals(position, ((ElementImpl) o).position) &&
+                Objects.equals(minLength, ((ElementImpl) o).minLength) &&
+                Objects.equals(maxLength, ((ElementImpl) o).maxLength) &&
                 Objects.equals(values, ((ElementImpl) o).values);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(super.hashCode(), position, values);
+        return Objects.hash(super.hashCode(), position, minLength, maxLength, values);
     }
 
     @Override
@@ -83,11 +105,11 @@ public class ElementImpl extends BaseImpl<EDISimpleType> implements ElementImple
 
     @Override
     public long getMinLength() {
-        return standard.getMinLength();
+        return minLength < 0 ? standard.getMinLength() : minLength;
     }
 
     @Override
     public long getMaxLength() {
-        return standard.getMaxLength();
+        return maxLength < 0 ? standard.getMaxLength() : maxLength;
     }
 }
