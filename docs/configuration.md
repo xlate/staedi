@@ -59,7 +59,7 @@ Set on `EDIOutputFactory`:
 |----------|---------|--------|
 | `EDIOutputFactory.PRETTY_PRINT` | `false` | Writes a line separator (from the `line.separator` system property) after each segment terminator. |
 | `EDIOutputFactory.TRUNCATE_EMPTY_ELEMENTS` | `false` | Omits empty trailing elements and components. For example, `SEG*E1*****~` becomes `SEG*E1~`. |
-| `EDIOutputFactory.FORMAT_ELEMENTS` | `false` | Pads elements to the minimum length given by the schema. Requires a schema. Padding happens before the minimum length is validated. For example, a value of `VALUE` with a minimum length of 10 is written as `VALUE` followed by five spaces. Since 1.11. |
+| `EDIOutputFactory.FORMAT_ELEMENTS` | `false` | Pads elements to the minimum length given by the schema. Requires a schema. Elements are validated after they are padded, so a short value is not an error if it is valid once padded. For example, a value of `VALUE` with a minimum length of 10 is written as `VALUE` followed by five spaces. Since 1.11. |
 
 ### Delimiters
 

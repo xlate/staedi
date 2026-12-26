@@ -978,7 +978,8 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         if (this.reporter != null) {
             this.reporter.report(error, this, copy, data, typeReference);
         } else {
-            errors.add(new EDIValidationException(event, error, copy, data));
+            // The exception may outlive the re-used buffer that holds the data
+            errors.add(new EDIValidationException(event, error, copy, data != null ? data.toString() : null));
         }
     }
 

@@ -43,7 +43,8 @@ class NumericValidator extends ElementValidator {
             start = 1;
         }
 
-        for (long i = length, min = element.getMinLength(); i < min; i++) {
+        // Length is negative when the value is invalid
+        for (long i = Math.abs(length), min = element.getMinLength(dialect.getTransactionVersionString()); i < min; i++) {
             result.append('0');
         }
 

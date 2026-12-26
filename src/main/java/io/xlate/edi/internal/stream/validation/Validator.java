@@ -1393,10 +1393,10 @@ public class Validator {
             formattedValue.setLength(0);
             element.format(dialect, value, formattedValue);
             value = formattedValue;
-        } else {
-            element.validate(dialect, value, errors);
-            validateControlValue(segment.getParent(), position, value, errors);
         }
+
+        element.validate(dialect, value, errors);
+        validateControlValue(segment.getParent(), position, value, errors);
 
         for (EDIStreamValidationError error : errors) {
             if (this.validateCodeValues || error != INVALID_CODE_VALUE) {

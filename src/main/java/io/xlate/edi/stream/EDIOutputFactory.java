@@ -51,7 +51,8 @@ public abstract class EDIOutputFactory extends PropertySupport {
     /**
      * <p>
      * When set to true and a schema has been provided, elements written to the output will
-     * be padded to the minimum length required by the schema.
+     * be padded to the minimum length required by the schema. Elements are validated
+     * after they are padded.
      *
      * <p>
      * Default value is false.
