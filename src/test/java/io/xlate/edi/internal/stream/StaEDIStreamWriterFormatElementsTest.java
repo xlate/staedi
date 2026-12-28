@@ -819,4 +819,65 @@ class StaEDIStreamWriterFormatElementsTest {
         EDIValidationException thrown = assertThrows(EDIValidationException.class, writer::writeEndSegment);
         assertEquals("200301", thrown.getData().toString()); // Written, so it is still validated
     }
+
+    EDIStreamWriter startDateTime(boolean format) throws Exception {
+        factory.setProperty(EDIOutputFactory.FORMAT_ELEMENTS, format);
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.setControlSchema(SchemaFactory.newFactory().getControlSchema(Standards.EDIFACT, new String[] { "UNOA", "3" }));
+        writer.startInterchange();
+        writer.writeStartSegment("UNB");
+        writer.writeStartElement().writeComponent("UNOA").writeComponent("3").endElement();
+        writer.writeElement("SENDER").writeElement("RECEIVER");
+        return writer.writeStartElement();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testComponentNotEndedValidatedByEndElement(boolean format) throws Exception {
+        EDIStreamWriter writer = startDateTime(format);
+        writer.writeComponent("200301").startComponent().writeElementData("ABCD");
+
+        EDIValidationException thrown = assertThrows(EDIValidationException.class, writer::endElement);
+        assertEquals(EDIStreamValidationError.INVALID_CHARACTER_DATA, thrown.getError());
+        assertEquals(4, thrown.getLocation().getElementPosition());
+        assertEquals(2, thrown.getLocation().getComponentPosition());
+        assertNull(thrown.getNextException());
+
+        writer.endElement(); // The time is not validated again
+        writer.writeElement("1").writeEndSegment();
+        writer.flush();
+        // Text is written before it is validated, unless it was held to be formatted
+        assertEquals("UNB+UNOA:3+SENDER+RECEIVER+200301:" + (format ? "" : "ABCD") + "+1'", stream.toString());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, true", "true, false", "false, true", "false, false" })
+    void testEndElementRepeatedAfterMissingComponent(boolean format, boolean endComponent) throws Exception {
+        EDIStreamWriter writer = startDateTime(format);
+        writer.startComponent().writeElementData("200301");
+        if (endComponent) {
+            writer.endComponent();
+        }
+
+        EDIValidationException thrown = assertThrows(EDIValidationException.class, writer::endElement);
+        assertEquals(EDIStreamValidationError.REQUIRED_DATA_ELEMENT_MISSING, thrown.getError());
+        assertNull(thrown.getNextException());
+
+        writer.endElement(); // The date is not validated as the following component
+        writer.writeElement("1").writeEndSegment();
+        writer.flush();
+        assertEquals("UNB+UNOA:3+SENDER+RECEIVER+200301+1'", stream.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testValidComponentNotEnded(boolean format) throws Exception {
+        reportErrors();
+        EDIStreamWriter writer = startDateTime(format);
+        writer.writeComponent("200301").startComponent().writeElementData("0930").endElement();
+        writer.writeElement("1").writeEndSegment();
+        writer.flush();
+        assertEquals("UNB+UNOA:3+SENDER+RECEIVER+200301:0930+1'", stream.toString());
+        assertEquals(Collections.emptyList(), errors);
+    }
 }
