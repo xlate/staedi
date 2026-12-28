@@ -196,7 +196,8 @@ public interface EDIStreamWriter extends AutoCloseable {
      * <p>
      * An {@link EDIStreamException} is thrown while writing the interchange header
      * when its standard or version differs from the one given. No part of the
-     * interchange is written to the output and it can not be continued.
+     * interchange is written to the output, and it can not be continued when the
+     * version differs.
      *
      * <p>
      * This method does not write any output to the underlying stream.

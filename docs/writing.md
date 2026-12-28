@@ -20,7 +20,7 @@ Give the version as you write it in the interchange header:
 | EDIFACT | The components of `UNB01` | `"UNOA", "3"` or `"UNOA", "4", "", "", "02"` |
 | TRADACOMS | The components of `STX01` | `"ANA", "1"` |
 
-An `EDIStreamException` is thrown if there is no control schema for the version, or if the header you write has a different standard or version. In the second case, none of the interchange is written to the output and it cannot be continued.
+An `EDIStreamException` is thrown if there is no control schema for the version, or if the header you write has a different standard or version. In the second case, none of the interchange is written to the output. If the version is different, the interchange cannot be continued.
 
 To use your own control schema, or to start the interchange using `XMLStreamWriter`, set the schema on the `EDIStreamWriter` before starting the interchange. A bundled schema may be looked up by standard and version:
 
@@ -29,7 +29,10 @@ SchemaFactory schemaFactory = SchemaFactory.newFactory();
 Schema controlSchema = schemaFactory.getControlSchema(
         EDIStreamConstants.Standards.X12, new String[] { "00501" });
 writer.setControlSchema(controlSchema);
+writer.startInterchange();
 ```
+
+Use `startInterchange()` without arguments in this case. Giving a standard and version replaces the schema that you set.
 
 Set a transaction schema on the writer in the same way with `setTransactionSchema`. See [Validation](validation.md).
 
@@ -211,7 +214,7 @@ writer.close();
 
 ## Writer validation
 
-When a control schema is in use, the writer validates each element against it, or against the transaction schema within a transaction, as it is written. A transaction schema has no effect without a control schema. Errors are thrown as `EDIValidationException`, or passed to an `EDIOutputErrorReporter` if one is registered. See [Error handling](errors.md).
+When a control schema is in use, the writer validates the elements of the envelope segments against it as they are written. Elements within a transaction are validated against the transaction schema, and are not validated if you do not set one. A transaction schema has no effect without a control schema. Errors are thrown as `EDIValidationException`, or passed to an `EDIOutputErrorReporter` if one is registered. See [Error handling](errors.md).
 
 ## Output options
 

@@ -213,17 +213,28 @@ class StaEDIStreamWriterInterchangeVersionTest {
         assertNothingWritten(writer);
     }
 
+    /** The version is checked before the remaining elements are validated */
     @ParameterizedTest
-    @CsvSource({ "UNOA:4, false", "UNOA:4, true", "UNOB:3, false", "UNOB:3, true", "UNOA:3::1, true" })
-    void testEDIFACTVersionDiffers(String written, boolean serviceAdvice) throws Exception {
+    @CsvSource({
+                 "UNOA:4, false, false",
+                 "UNOA:4, true, false",
+                 "UNOA:4, false, true",
+                 "UNOA:4, true, true",
+                 "UNOB:3, false, false",
+                 "UNOB:3, true, false",
+    })
+    void testEDIFACTVersionDiffers(String written, boolean serviceAdvice, boolean reporter) throws Exception {
         if (serviceAdvice) {
             factory.setProperty(Delimiters.DATA_ELEMENT, '+');
         }
-        reportErrors(); // Not an error that can be reported
+        if (reporter) {
+            reportErrors(); // Not an error that can be reported
+        }
         EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
         writer.startInterchange(Standards.EDIFACT, "UNOA", "3");
         EDIStreamException thrown = assertThrows(EDIStreamException.class, () -> unb(writer, written.split(":")));
         assertTrue(thrown.getMessage().contains("started with version UNOA:3, but header has version " + written), thrown::getMessage);
+        assertEquals(Collections.emptyList(), errors);
         assertNothingWritten(writer);
     }
 
@@ -233,8 +244,13 @@ class StaEDIStreamWriterInterchangeVersionTest {
         writer.startInterchange(Standards.X12, "00501");
         EDIStreamException thrown = assertThrows(EDIStreamException.class, () -> writer.writeStartSegment("UNB"));
         assertTrue(thrown.getMessage().contains("started with standard X12, but header is EDIFACT"), thrown::getMessage);
-        writer.close();
+        writer.flush();
         assertEquals("", stream.toString());
+
+        // The header of the given standard may be written instead
+        isa(writer, "SENDER         ", "00501");
+        writer.flush();
+        assertTrue(stream.toString().startsWith("ISA*"), stream::toString);
     }
 
     @Test
