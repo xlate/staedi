@@ -1370,6 +1370,9 @@ public class Validator {
             return;
         }
 
+        // Errors of the last element have been handled and do not apply to those pending
+        elementErrors.clear();
+
         for (RevalidationNode entry : revalidationQueue) {
             if (entry.data != null) {
                 validateElementValue(dialect, entry.location, entry.standard, entry.impl, entry.data, formattedValue);

@@ -99,7 +99,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
      * validated again.
      */
     private boolean atomicElementWrite = false;
-    /** Text written by `writeElementData` that has yet to be validated */
+    /** Text written by `writeElementData` that has yet to be validated and given to the dialect */
     private final StringBuilder elementBuffer = new StringBuilder();
     private final StringBuilder formattedElement = new StringBuilder();
     /** Text given to `writeElementData`, held until the element is complete and can be formatted */
@@ -649,13 +649,12 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     public EDIStreamWriter endElement() throws EDIStreamException {
         ensureLevelAtLeast(LEVEL_ELEMENT);
 
-        if (!atomicElementWrite) {
-            if (level > LEVEL_ELEMENT) {
-                writeHeldElementData(); // Only present when the last component was not ended
-                validate(validator -> validator.validateSyntax(dialect, this, this, location, true));
-            } else {
-                completeElementData();
-            }
+        if (level > LEVEL_ELEMENT) {
+            writeHeldElementData(); // Only present when the last component was not ended
+            // Required even when the last component failed validation and was not ended
+            validate(validator -> validator.validateSyntax(dialect, this, this, location, true));
+        } else if (!atomicElementWrite) {
+            completeElementData();
         }
 
         location.clearComponentPosition();
@@ -843,7 +842,6 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     }
 
     private void writeElementText(CharSequence text) throws EDIStreamException {
-        final boolean validationRequired = !atomicElementWrite && validator().isPresent();
         writeRequiredSeparators(text.length());
 
         for (int i = 0, m = text.length(); i < m; i++) {
@@ -857,7 +855,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
             write(curr);
             elementLength++;
 
-            if (validationRequired) {
+            if (!atomicElementWrite) {
                 elementBuffer.append(curr);
             }
         }
@@ -920,13 +918,11 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     }
 
     private void updateDialect(CharSequence value) {
-        if (validator().isPresent()) {
-            dialect.elementData(value, location);
+        dialect.elementData(value, location);
 
-            if (dialect.isConfirmed()) {
-                // May have been set by the element (X12 ISX01)
-                releaseIndicator = dialect.getReleaseIndicator();
-            }
+        if (dialect.isConfirmed()) {
+            // May have been set by the element (X12 ISX01)
+            releaseIndicator = dialect.getReleaseIndicator();
         }
     }
 

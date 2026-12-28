@@ -63,6 +63,8 @@ try {
 
 If the exception is thrown for the value of an element or component, that element or component remains open. To continue writing, call `endElement()` or `endComponent()`. The value is not validated again. Do not write more text before ending it, because that text is neither validated nor formatted.
 
+A value that depends on a version not known when it was written, such as X12 `GS04`, is validated by `writeEndSegment()`. If the exception is thrown for such a value, the element is already complete and only the segment remains open. To continue writing, call `writeEndSegment()` again.
+
 To handle writer problems without exceptions, register an `EDIOutputErrorReporter` with the factory. Errors reported this way are not thrown:
 
 ```java

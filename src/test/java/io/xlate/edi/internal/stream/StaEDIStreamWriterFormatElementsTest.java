@@ -25,11 +25,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.xlate.edi.schema.EDIType;
 import io.xlate.edi.schema.Schema;
 import io.xlate.edi.schema.SchemaFactory;
+import io.xlate.edi.stream.EDIInputFactory;
 import io.xlate.edi.stream.EDINamespaces;
 import io.xlate.edi.stream.EDIOutputFactory;
 import io.xlate.edi.stream.EDIStreamConstants;
 import io.xlate.edi.stream.EDIStreamConstants.Standards;
 import io.xlate.edi.stream.EDIStreamException;
+import io.xlate.edi.stream.EDIStreamReader;
 import io.xlate.edi.stream.EDIStreamValidationError;
 import io.xlate.edi.stream.EDIStreamWriter;
 import io.xlate.edi.stream.EDIValidationException;
@@ -685,5 +687,109 @@ class StaEDIStreamWriterFormatElementsTest {
         // The value is written when a reporter is used
         assertEquals("BADREF", writer.getLocation().getControlReference(EDIType.Type.GROUP));
         assertEquals(Collections.singletonList("GS6 INVALID_CHARACTER_DATA BADREF"), errors);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testRejectedVersionNotReportedForEarlierElement(boolean format) throws Exception {
+        factory.setProperty(EDIOutputFactory.FORMAT_ELEMENTS, format);
+        EDIStreamWriter writer = startX12("00501");
+        writer.writeStartSegment("GS");
+        for (String value : new String[] { "FA", "SENDER", "RECEIVER", "20200301", "1430", "1", "X" }) {
+            writer.writeElement(value);
+        }
+        assertInvalid(EDIStreamValidationError.DATA_ELEMENT_TOO_LONG, () -> writer.writeElement("0050101234567"));
+        writer.endElement();
+        writer.writeEndSegment(); // Error is not reported again for GS04
+        writer.flush();
+        assertEquals("GS*FA*SENDER*RECEIVER*20200301*1430*1*X*", stream.toString().split("~")[1]);
+    }
+
+    @Test
+    void testInvalidVersionReportedOnce() throws Exception {
+        reportErrors();
+        EDIStreamWriter writer = startX12("00501");
+        write(writer, "GS", "FA", "SENDER", "RECEIVER", "20200301", "1430", "1", "X", "0050101234567");
+        assertEquals(Collections.singletonList("GS8 DATA_ELEMENT_TOO_LONG 0050101234567"), errors);
+    }
+
+    @Test
+    void testInvalidVersionReadReportedOnce() throws Exception {
+        String input = "ISA*00*          *00*          *ZZ*SENDER         *ZZ*RECEIVER       *200301*1430*^*00501*000000001*0*P*:~"
+                + "GS*FA*SENDER*RECEIVER*20200301*1430*1*X*0050101234567~GE*0*1~IEA*1*000000001~";
+        try (EDIStreamReader reader = EDIInputFactory.newFactory()
+                .createEDIStreamReader(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)))) {
+            while (reader.hasNext()) {
+                if (reader.next().isError()) {
+                    errors.add(reader.getLocation().getSegmentTag() + reader.getLocation().getElementPosition() + " " + reader.getErrorType());
+                }
+            }
+        }
+        assertEquals(Collections.singletonList("GS8 DATA_ELEMENT_TOO_LONG"), errors);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testRejectedRepeatKeepsControlReference(boolean format) throws Exception {
+        factory.setProperty(EDIOutputFactory.FORMAT_ELEMENTS, format);
+        EDIStreamWriter writer = startX12("00501");
+        writer.writeStartSegment("GS");
+        writer.writeElement("FA").writeElement("SENDER").writeElement("RECEIVER").writeElement("20200301").writeElement("1430");
+        writer.writeElement("1");
+        writer.writeRepeatElement().writeElementData("BADREF");
+        assertThrows(EDIValidationException.class, writer::endElement);
+
+        assertEquals("1", writer.getLocation().getControlReference(EDIType.Type.GROUP));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, true", "true, false", "false, true", "false, false" })
+    void testReleaseCharacterAppliedWithoutSchema(boolean format, boolean streamed) throws Exception {
+        factory.setProperty(EDIOutputFactory.FORMAT_ELEMENTS, format);
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.startInterchange();
+        write(writer, "ISA", "00", "          ", "00", "          ", "ZZ", "SENDER         ", "ZZ", "RECEIVER       ",
+              "200301", "1430", "^", "00704", "000000001", "0", "P", ":");
+        writer.writeStartSegment("ISX");
+        if (streamed) {
+            writer.writeStartElement().writeElementData("?").endElement();
+        } else {
+            writer.writeElement("?");
+        }
+        writer.writeEndSegment();
+        writer.writeStartSegment("GS");
+        writer.writeElement("A*B?");
+        writer.flush();
+
+        assertEquals("ISX*?~GS*A?*B??", stream.toString().substring(106));
+    }
+
+    EDIStreamWriter startCompositeWithRequiredComponents() throws Exception {
+        String schema = STREAMED_SCHEMA.replace("<element type=\"E002\"/></sequence>",
+                "<element type=\"E002\" minOccurs=\"1\"/></sequence>");
+        EDIStreamWriter writer = startX12("00501");
+        writer.setTransactionSchema(SchemaFactory.newFactory()
+                .createSchema(new ByteArrayInputStream(String.format(schema, "").getBytes(StandardCharsets.UTF_8))));
+        write(writer, "GS", "FA", "SENDER", "RECEIVER", "20200301", "1430", "1", "X", "005010");
+        write(writer, "ST", "000", "0001");
+        return writer;
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, true, true", "true, true, false", "true, false, true",
+                 "false, true, true", "false, false, true" })
+    void testCompositeValidatedWhenFailedComponentNotEnded(boolean format, boolean streamed, boolean ended) throws Exception {
+        factory.setProperty(EDIOutputFactory.FORMAT_ELEMENTS, format);
+        EDIStreamWriter writer = startCompositeWithRequiredComponents();
+        writer.writeStartSegment("S01");
+        writer.writeElement("AB").writeElement("0001").writeStartElement();
+        if (!streamed) {
+            assertInvalid(EDIStreamValidationError.DATA_ELEMENT_TOO_LONG, () -> writer.writeComponent("TOO-LONG"));
+        } else {
+            writer.startComponent().writeElementData("TOO-LONG");
+            // The component may also be ended by the element
+            assertInvalid(EDIStreamValidationError.DATA_ELEMENT_TOO_LONG, ended ? writer::endComponent : writer::endElement);
+        }
+        assertInvalid(EDIStreamValidationError.REQUIRED_DATA_ELEMENT_MISSING, writer::endElement);
     }
 }

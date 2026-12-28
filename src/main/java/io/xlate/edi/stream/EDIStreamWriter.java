@@ -34,6 +34,12 @@ import io.xlate.edi.schema.Schema;
  * To continue writing, call {@link #endElement()} or {@link #endComponent()}, which
  * will not validate the value again. Do not write more text before ending it, as that
  * text is neither validated nor formatted.
+ *
+ * <p>
+ * A value with constraints that depend on a version not known when it was written
+ * (e.g. X12 <code>GS04</code>) is validated by {@link #writeEndSegment()}. If the
+ * exception is thrown for such a value, the element is already complete and only the
+ * segment remains open. To continue writing, call {@link #writeEndSegment()} again.
  */
 public interface EDIStreamWriter extends AutoCloseable {
 
