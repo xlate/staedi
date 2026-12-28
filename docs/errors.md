@@ -61,6 +61,8 @@ try {
 }
 ```
 
+If the exception is thrown for the value of an element or component, that element or component remains open. To continue writing, call `endElement()` or `endComponent()`. The value is not validated again. Do not write more text before ending it, because that text is neither validated nor formatted.
+
 To handle writer problems without exceptions, register an `EDIOutputErrorReporter` with the factory. Errors reported this way are not thrown:
 
 ```java
@@ -70,6 +72,8 @@ factory.setErrorReporter((errorType, writer, location, data, typeReference) -> {
 ```
 
 Problems that cannot be recovered from are thrown as `EDIStreamException`.
+
+The writer may reuse `data` after the reporter returns. Call `data.toString()` to keep the value (`data` may be null).
 
 ## Error types
 

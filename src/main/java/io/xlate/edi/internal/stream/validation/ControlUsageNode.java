@@ -61,6 +61,19 @@ class ControlUsageNode extends UsageNode {
         }
     }
 
+    /**
+     * Clear the reference value if the location is that of the header reference.
+     *
+     * @return true when the location is that of the header reference
+     */
+    boolean clearReference(Location location) {
+        if (matchesLocation(0, type.getHeaderRefPosition(), location)) {
+            this.referenceValue = null;
+            return true;
+        }
+        return false;
+    }
+
     void validateCount(Location location, CharSequence value, List<EDIStreamValidationError> errors) {
         if (matchesLocation(type.getReferences().size() - 1, type.getTrailerCountPosition(), location)
                 // Don't bother comparing the actual value if it's not formatted correctly
