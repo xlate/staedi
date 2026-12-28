@@ -68,7 +68,7 @@ abstract class StringValidator extends ElementValidator {
     void format(Dialect dialect, EDISimpleType element, CharSequence value, StringBuilder result) {
         result.append(value);
 
-        for (long i = characterLength(value), min = element.getMinLength(); i < min; i++) {
+        for (long i = characterLength(value), min = element.getMinLength(dialect.getTransactionVersionString()); i < min; i++) {
             result.append(' ');
         }
     }

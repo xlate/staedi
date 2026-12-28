@@ -87,7 +87,17 @@ public class ElementImpl extends BaseImpl<EDISimpleType> implements ElementImple
     }
 
     @Override
+    public long getMinLength(String version) {
+        return standard.getMinLength(version);
+    }
+
+    @Override
     public long getMaxLength() {
         return standard.getMaxLength();
+    }
+
+    @Override
+    public long getMaxLength(String version) {
+        return standard.getMaxLength(version);
     }
 }

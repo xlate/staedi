@@ -51,7 +51,15 @@ public abstract class EDIOutputFactory extends PropertySupport {
     /**
      * <p>
      * When set to true and a schema has been provided, elements written to the output will
-     * be padded to the minimum length required by the schema.
+     * be padded to the minimum length required by the schema. Elements are validated
+     * after they are padded. Text written using
+     * {@link EDIStreamWriter#writeElementData(CharSequence)} is held until the end
+     * of the element or component, when it is padded, validated, and written.
+     *
+     * <p>
+     * Elements are written without padding or validation when their lengths depend on a
+     * version not yet known (e.g. X12 <code>GS04</code>), or when they are at or before
+     * the discriminator of an implementation segment that is not yet selected.
      *
      * <p>
      * Default value is false.

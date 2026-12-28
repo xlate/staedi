@@ -59,7 +59,16 @@ Set on `EDIOutputFactory`:
 |----------|---------|--------|
 | `EDIOutputFactory.PRETTY_PRINT` | `false` | Writes a line separator (from the `line.separator` system property) after each segment terminator. |
 | `EDIOutputFactory.TRUNCATE_EMPTY_ELEMENTS` | `false` | Omits empty trailing elements and components. For example, `SEG*E1*****~` becomes `SEG*E1~`. |
-| `EDIOutputFactory.FORMAT_ELEMENTS` | `false` | Pads elements to the minimum length given by the schema. Requires a schema. Padding happens before the minimum length is validated. For example, a value of `VALUE` with a minimum length of 10 is written as `VALUE` followed by five spaces. Since 1.11. |
+| `EDIOutputFactory.FORMAT_ELEMENTS` | `false` | Pads elements to the minimum length given by the schema. Requires a schema. Elements are validated after they are padded, so a short value is not an error if it is valid once padded. For example, a value of `VALUE` with a minimum length of 10 is written as `VALUE` followed by five spaces. See [Formatting elements](#formatting-elements). Since 1.11. |
+
+### Formatting elements
+
+When `FORMAT_ELEMENTS` is enabled and a schema is set, text written with `writeElementData` is held until the element or component ends. It is then padded, validated, and written. This includes elements written using an `XMLStreamWriter`. If validation throws an exception, the value is not written.
+
+Some elements are written without being padded or validated:
+
+- **Elements with lengths that depend on a version not yet known:** for example, the date in X12 `GS04`, which is written before the version in `GS08`.
+- **Elements at or before a discriminator:** when an implementation schema uses an element to select a segment or loop, that element and those before it in the segment.
 
 ### Delimiters
 
