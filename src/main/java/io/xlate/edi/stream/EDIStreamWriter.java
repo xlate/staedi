@@ -244,6 +244,7 @@ public interface EDIStreamWriter extends AutoCloseable {
 
     /**
      * Complete an element. A delimiter will not be written immediately.
+     * The last component of the element is also completed, if it has not been.
      *
      * @return this EDI stream writer
      * @throws EDIStreamException

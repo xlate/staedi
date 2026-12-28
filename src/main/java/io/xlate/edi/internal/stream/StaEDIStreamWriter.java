@@ -650,7 +650,9 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         ensureLevelAtLeast(LEVEL_ELEMENT);
 
         if (level > LEVEL_ELEMENT) {
-            writeHeldElementData(); // Only present when the last component was not ended
+            if (level == LEVEL_COMPONENT && !atomicElementWrite) {
+                endComponent(); // Not validated again if the element is ended again after an exception
+            }
             // Required even when the last component failed validation and was not ended
             validate(validator -> validator.validateSyntax(dialect, this, this, location, true));
         } else if (!atomicElementWrite) {
