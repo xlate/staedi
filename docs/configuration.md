@@ -65,10 +65,11 @@ Set on `EDIOutputFactory`:
 
 When `FORMAT_ELEMENTS` is enabled and a schema is set, text written with `writeElementData` is held until the element or component ends. It is then padded, validated, and written. This includes elements written using an `XMLStreamWriter`. If validation throws an exception, the value is not written.
 
-Some elements are written without being padded or validated:
+Some elements are written without being padded:
 
-- **Elements with lengths that depend on a version not yet known:** for example, the date in X12 `GS04`, which is written before the version in `GS08`.
-- **Elements at or before a discriminator:** when an implementation schema uses an element to select a segment or loop, that element and those before it in the segment.
+- **Dates:** a date is validated, but never padded.
+- **Elements with lengths that depend on a version not yet known:** these are validated as written when the segment ends. In the X12 control segments this applies only to `GS04`, which is written before the version in `GS08`. It is a date, so it would not be padded in any case.
+- **Elements at or before a discriminator:** when an implementation schema uses an element to select a segment or loop, that element and those before it in the segment. The values of these elements are not validated.
 
 ### Delimiters
 

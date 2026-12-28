@@ -57,9 +57,11 @@ public abstract class EDIOutputFactory extends PropertySupport {
      * of the element or component, when it is padded, validated, and written.
      *
      * <p>
-     * Elements are written without padding or validation when their lengths depend on a
-     * version not yet known (e.g. X12 <code>GS04</code>), or when they are at or before
-     * the discriminator of an implementation segment that is not yet selected.
+     * Dates are never padded. Elements with lengths that depend on a version not yet known
+     * are also written without padding, and are validated as written at the end of the
+     * segment (e.g. X12 <code>GS04</code>, a date). Elements at or before the
+     * discriminator of an implementation segment that is not yet selected are written
+     * without padding or validation of their values.
      *
      * <p>
      * Default value is false.

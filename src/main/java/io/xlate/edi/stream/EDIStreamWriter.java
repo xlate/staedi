@@ -26,6 +26,21 @@ import io.xlate.edi.schema.Schema;
  * on the internal state of the writer and a client application must ensure that
  * the methods are called in the proper sequence. For example, element data may
  * not be written prior to starting an interchange and a segment.
+ *
+ * <p>
+ * When a schema is set and no {@link EDIOutputErrorReporter} is used, invalid
+ * data causes an {@link EDIValidationException}. If the exception is thrown while
+ * an element or component is being written or ended, that element or component
+ * remains open.
+ * To continue writing, call {@link #endElement()} or {@link #endComponent()}, which
+ * will not validate the value again. Do not write more text before ending it, as that
+ * text is neither validated nor formatted.
+ *
+ * <p>
+ * A value with constraints that depend on a version not known when it was written
+ * (e.g. X12 <code>GS04</code>) is validated by {@link #writeEndSegment()}. If the
+ * exception is thrown for such a value, the element is already complete and only the
+ * segment remains open. To continue writing, call {@link #writeEndSegment()} again.
  */
 public interface EDIStreamWriter extends AutoCloseable {
 

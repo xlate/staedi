@@ -15,6 +15,8 @@ class ControlUsageNode extends UsageNode {
     static final Logger LOGGER = Logger.getLogger(ControlUsageNode.class.getName());
 
     String referenceValue;
+    /** Occurrence of the header element that provided the reference value */
+    int referenceOccurrence;
     EDIControlType type;
     int count;
 
@@ -51,6 +53,7 @@ class ControlUsageNode extends UsageNode {
         if (referenceValue == null) {
             if (matchesLocation(0, type.getHeaderRefPosition(), location)) {
                 this.referenceValue = value.toString();
+                this.referenceOccurrence = location.getElementOccurrence();
             }
             return;
         }
@@ -59,6 +62,22 @@ class ControlUsageNode extends UsageNode {
                 && !referenceValue.contentEquals(value)) {
             errors.add(EDIStreamValidationError.CONTROL_REFERENCE_MISMATCH);
         }
+    }
+
+    /**
+     * Clear the reference value if it was provided by the element at the location.
+     * A value from an earlier occurrence of the element is kept.
+     *
+     * @return true when the reference value was cleared
+     */
+    boolean clearReference(Location location) {
+        if (referenceValue != null
+                && referenceOccurrence == location.getElementOccurrence()
+                && matchesLocation(0, type.getHeaderRefPosition(), location)) {
+            this.referenceValue = null;
+            return true;
+        }
+        return false;
     }
 
     void validateCount(Location location, CharSequence value, List<EDIStreamValidationError> errors) {

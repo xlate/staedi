@@ -23,7 +23,9 @@ public interface EDIOutputErrorReporter {
      *            returned by the writer (e.g. for derived element positions)
      * @param data
      *            the invalid data, may be null (e.g. for missing required
-     *            element errors)
+     *            element errors). The writer may re-use the sequence after this
+     *            method returns, so use {@link CharSequence#toString()} to keep
+     *            the value.
      * @param typeReference
      *            the schema type reference for the invalid data, if available
      *            from the current schema used for validation

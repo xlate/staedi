@@ -176,6 +176,12 @@ public class Validator {
             this.location = location.copy();
         }
 
+        boolean isLocatedAt(Location other) {
+            // Entries are always from the current segment
+            return location.getElementPosition() == other.getElementPosition()
+                    && location.getElementOccurrence() == other.getElementOccurrence()
+                    && location.getComponentPosition() == other.getComponentPosition();
+        }
     }
 
     public static Validator forSchema(Schema schema, Schema containerSchema, ValidatorConfig config) {
@@ -1355,11 +1361,23 @@ public class Validator {
         validateElementValue(dialect, position, this.element, this.implElement, value, formattedValue);
     }
 
+    /**
+     * Validate the elements that were received before the version that determines their
+     * constraints.
+     *
+     * @param dialect dialect with the current transaction version
+     * @param validationHandler validation handler
+     * @param formattedValue receives each formatted value when elements are formatted, or null to
+     *            validate the values as they were received
+     */
     public void validateVersionConstraints(Dialect dialect, ValidationEventHandler validationHandler, StringBuilder formattedValue) {
         // Skip the iterator allocation on the common path where nothing is pending
         if (revalidationQueue.isEmpty()) {
             return;
         }
+
+        // Errors of the last element have been handled and do not apply to those pending
+        elementErrors.clear();
 
         for (RevalidationNode entry : revalidationQueue) {
             if (entry.data != null) {
@@ -1389,7 +1407,7 @@ public class Validator {
 
     void validateElementValue(Dialect dialect, StaEDIStreamLocation position, UsageNode element, UsageNode implElement, CharSequence value, StringBuilder formattedValue) {
         List<EDIStreamValidationError> errors = new ArrayList<>();
-        if (this.formatElements) {
+        if (this.formatElements && formattedValue != null) {
             formattedValue.setLength(0);
             element.format(dialect, value, formattedValue);
             value = formattedValue;
@@ -1420,6 +1438,23 @@ public class Validator {
         if (loop instanceof ControlUsageNode) {
             ((ControlUsageNode) loop).validateReference(position, value, errors);
             ((ControlUsageNode) loop).validateCount(position, value, errors);
+            publishControls();
+        }
+    }
+
+    /**
+     * Discard the value retained from the element at the given location, for use when the element
+     * was rejected and is not part of the output. The value may be waiting for validation or may
+     * be a control reference.
+     *
+     * @param location location of the rejected element
+     */
+    public void discardElement(Location location) {
+        revalidationQueue.removeIf(entry -> entry.isLocatedAt(location));
+
+        UsageNode loop = segment.getParent();
+
+        if (loop instanceof ControlUsageNode && ((ControlUsageNode) loop).clearReference(location)) {
             publishControls();
         }
     }
