@@ -194,7 +194,7 @@ public class StaEDIStreamReader implements EDIStreamReader, Configurable, Valida
         if (EDIStreamEvent.START_INTERCHANGE == proxy.getEvent() && useInternalControlSchema()) {
             try {
                 LOGGER.finer(() -> "Setting control schema: " + getStandard() + ", " + getVersion());
-                setControlSchema(SchemaUtils.getControlSchema(getStandard(), getVersion()));
+                setControlSchema(SchemaUtils.findControlSchema(getStandard(), getVersion()));
                 LOGGER.finer(() -> "Done setting control schema: " + getStandard() + ", " + getVersion());
             } catch (EDISchemaException e) {
                 LOGGER.log(Level.WARNING,

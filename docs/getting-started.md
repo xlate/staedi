@@ -28,7 +28,7 @@ The [Maven Central badge](https://central.sonatype.com/artifact/io.xlate/staedi)
 
 ## Supported standards
 
-StAEDI bundles control schemas for the following standards and versions. The reader selects the correct control schema from the interchange header, so you don't need to specify one when reading.
+StAEDI bundles control schemas for the following standards and versions. The reader selects the correct control schema from the interchange header, so you don't need to specify one when reading. When writing, [give the standard and version](writing.md#control-schemas) when starting the interchange.
 
 | Standard | Versions | Control schema |
 |----------|----------|----------------|

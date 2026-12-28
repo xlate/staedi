@@ -26,6 +26,7 @@ import java.util.Map.Entry;
 import java.util.NavigableMap;
 import java.util.Properties;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 import io.xlate.edi.schema.EDISchemaException;
 import io.xlate.edi.schema.Schema;
@@ -36,6 +37,8 @@ public class SchemaUtils {
 
     private SchemaUtils() {
     }
+
+    private static final String PATTERN_PREFIX = "pattern.";
 
     static Properties controlIndex = new Properties();
     static NavigableMap<String, String> controlVersions = new TreeMap<>();
@@ -58,6 +61,10 @@ public class SchemaUtils {
             final String standardVersion = entry.getKey().toString();
             final String schemaPath = entry.getValue().toString();
 
+            if (standardVersion.startsWith(PATTERN_PREFIX)) {
+                continue;
+            }
+
             controlVersions.put(standardVersion, schemaPath);
             controlSchemas.put(standardVersion, null);
         }
@@ -72,14 +79,47 @@ public class SchemaUtils {
         return SchemaUtils.class.getResource(resource);
     }
 
+    /**
+     * Retrieve the control schema for a version requested by the application.
+     *
+     * @return the control schema, or null if there is none for the standard and version
+     * @throws EDISchemaException
+     *             when the version is not in the form used by the standard, or the
+     *             schema can not be loaded
+     */
     public static Schema getControlSchema(String standard, String[] version) throws EDISchemaException {
-        String key;
+        final String pattern = controlIndex.getProperty(PATTERN_PREFIX + standard);
 
-        if (Standards.EDIFACT.equals(standard)) {
-            key = standard + '.' + version[1] + (version.length > 4 ? '.' + version[4] : "");
-        } else {
-            key = standard + '.' + String.join(".", version);
+        if (pattern != null && !Pattern.matches(pattern, versionKey(standard, version))) {
+            throw new EDISchemaException(String.format("Control schema not found, invalid version for standard %s: %s",
+                                                       standard,
+                                                       String.join(", ", version)));
         }
+
+        return findControlSchema(standard, version);
+    }
+
+    private static String versionKey(String standard, String[] version) {
+        if (!Standards.EDIFACT.equals(standard)) {
+            return String.join(".", version);
+        }
+        if (version.length < 2) {
+            return ""; // Only the syntax identifier
+        }
+        return version[1] + (version.length > 4 && !version[4].isEmpty() ? '.' + version[4] : "");
+    }
+
+    /**
+     * Find the control schema nearest to a version received in an interchange. The
+     * form of the version is not checked, so that the schema may be used to report
+     * an invalid version.
+     *
+     * @return the control schema, or null if there is none for the standard and version
+     * @throws EDISchemaException
+     *             when the schema can not be loaded
+     */
+    public static Schema findControlSchema(String standard, String[] version) throws EDISchemaException {
+        final String key = standard + '.' + versionKey(standard, version);
 
         Entry<String, Schema> controlEntry = controlSchemas.floorEntry(key);
 

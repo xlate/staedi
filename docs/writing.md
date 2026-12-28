@@ -6,7 +6,23 @@ Writing EDI is done by calling `EDIStreamWriter` methods in the order the segmen
 
 ## Control schemas
 
-Setting a control schema lets the writer validate the envelope segments and fill in formatting rules from the schema. A control schema is looked up by standard and version:
+A control schema lets the writer validate the envelope segments and fill in formatting rules from the schema. It is also required for validation with a transaction schema. To use a bundled control schema, give the standard and version when starting the interchange:
+
+```java
+writer.startInterchange(EDIStreamConstants.Standards.X12, "00501");
+```
+
+Give the version as you write it in the interchange header:
+
+| Standard | Version | Example |
+|----------|---------|---------|
+| X12 | `ISA12` | `"00501"` |
+| EDIFACT | The components of `UNB01` | `"UNOA", "3"` or `"UNOA", "4", "", "", "02"` |
+| TRADACOMS | The components of `STX01` | `"ANA", "1"` |
+
+An `EDIStreamException` is thrown if there is no control schema for the version, or if the header you write has a different standard or version. In the second case, none of the interchange is written to the output and it cannot be continued.
+
+To use your own control schema, or to start the interchange using `XMLStreamWriter`, set the schema on the `EDIStreamWriter` before starting the interchange. A bundled schema may be looked up by standard and version:
 
 ```java
 SchemaFactory schemaFactory = SchemaFactory.newFactory();
@@ -42,8 +58,8 @@ public class WriteInterchangeAcknowledgement {
         // (3) Create an EDIStreamWriter. Any OutputStream may be used - here we are writing to the console
         EDIStreamWriter writer = factory.createEDIStreamWriter(System.out);
 
-        // (4) Start the interchange
-        writer.startInterchange();
+        // (4) Start the interchange, validated using the control schema for the version written in ISA12
+        writer.startInterchange(EDIStreamConstants.Standards.X12, "00501");
 
         // (5) Write the three segments necessary for the interchange acknowledgement (ISA, TA1, IEA)
         writer.writeStartSegment("ISA")
@@ -55,7 +71,7 @@ public class WriteInterchangeAcknowledgement {
               .writeElement("ReceiverID     ")
               .writeElement("ZZ")
               .writeElement("Sender         ")
-              .writeElement("203001")
+              .writeElement("200301")
               .writeElement("1430")
               .writeElement("^")
               .writeElement("00501")
@@ -74,7 +90,7 @@ public class WriteInterchangeAcknowledgement {
               .writeEndSegment();
 
         writer.writeStartSegment("IEA")
-              .writeElement("1")
+              .writeElement("0")
               .writeElement("000000001")
               .writeEndSegment();
 
@@ -108,7 +124,7 @@ OutputStream stream = new FileOutputStream("/tmp/edifact.out");
 EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
 
 // (4) Start the interchange
-writer.startInterchange();
+writer.startInterchange(EDIStreamConstants.Standards.EDIFACT, "UNOC", "3");
 
 // Optionally write a UNA segment. When delimiters are specified via the `EDIOutputFactory`'s
 // properties, a UNA segment will be automatically written.
@@ -195,7 +211,7 @@ writer.close();
 
 ## Writer validation
 
-When you set a control schema or a transaction schema, the writer validates each element against it as it is written. Errors are thrown as `EDIValidationException`, or passed to an `EDIOutputErrorReporter` if one is registered. See [Error handling](errors.md).
+When a control schema is in use, the writer validates each element against it, or against the transaction schema within a transaction, as it is written. A transaction schema has no effect without a control schema. Errors are thrown as `EDIValidationException`, or passed to an `EDIOutputErrorReporter` if one is registered. See [Error handling](errors.md).
 
 ## Output options
 
