@@ -443,4 +443,43 @@ class StaEDIStreamWriterControlSchemaTest {
         writer.flush();
         assertEquals("UNB+XXXX:3+SENDER+RECEIVER+200301:0930+1'", stream.toString());
     }
+
+    @Test
+    void testSchemaSelectedForEachInterchange() throws Exception {
+        factory.setProperty(EDIOutputFactory.PRETTY_PRINT, true); // Allows for another interchange
+        reportErrors();
+        EDIStreamWriter writer = newWriter(true);
+        String[] sender = { "SENDER", "14" };
+
+        for (String version : new String[] { "3", "4", "4" }) {
+            String[] syntax = { "UNOA", version };
+            edifact(writer, false, syntax, sender, "REF1");
+            assertSame(controlSchema(Standards.EDIFACT, syntax), writer.getControlSchema());
+        }
+
+        assertErrorTypes(errors);
+
+        // A provided schema replaces the one selected for the previous interchange
+        Schema provided = controlSchema(Standards.EDIFACT, "UNOA", "3");
+        writer.setControlSchema(provided);
+        edifact(writer, false, new String[] { "UNOA", "3" }, sender, "REF1");
+        assertSame(provided, writer.getControlSchema());
+        assertErrorTypes(errors);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testVersionComponentNotEnded(boolean format) throws Exception {
+        factory.setProperty(EDIOutputFactory.FORMAT_ELEMENTS, format);
+
+        List<String> actual = assertSameAsProvided(controlSchema(Standards.EDIFACT, "UNOA", "3"), writer -> {
+            writer.startInterchange();
+            writer.writeStartSegment("UNB");
+            writer.writeStartElement().writeComponent("UNOA").startComponent().writeElementData("3").endElement();
+            writer.writeElement("SENDER").writeElement("RECEIVER");
+            writer.writeStartElement().writeComponent("200301").startComponent().writeElementData("ABCD").endElement();
+            writer.writeElement("1").writeEndSegment();
+        });
+        assertErrorTypes(actual, EDIStreamValidationError.INVALID_CHARACTER_DATA);
+    }
 }

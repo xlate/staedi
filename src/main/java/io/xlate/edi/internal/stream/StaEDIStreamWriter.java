@@ -97,6 +97,8 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     private Schema controlSchema;
     private Validator controlValidator;
     private final boolean validateControlStructure;
+    /** Set when the control schema was selected by this writer, and applies only to the current interchange */
+    private boolean controlSchemaSelected = false;
     /**
      * Validation steps for the interchange header, held until its version is known and a
      * control schema can be selected. Null unless the header is currently being captured.
@@ -297,6 +299,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     @Override
     public void setControlSchema(Schema controlSchema) {
         ensureLevel(LEVEL_INITIAL);
+        controlSchemaSelected = false;
         initializeControlSchema(controlSchema);
     }
 
@@ -454,6 +457,11 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         ensureLevel(LEVEL_INITIAL);
         ensureState(State.INITIAL);
         level = LEVEL_INTERCHANGE;
+        if (controlSchemaSelected) {
+            // The version of this interchange may be different
+            controlSchemaSelected = false;
+            initializeControlSchema(null);
+        }
         if (controlSchema == null && !validateControlStructure) {
             LOGGER.warning("Starting interchange without control structure validation. See EDIStreamWriter#setControlSchema "
                     + "and EDIOutputFactory#EDI_VALIDATE_CONTROL_STRUCTURE");
@@ -527,6 +535,8 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         if (validateControlStructure && controlSchema == null && !dialect.isConfirmed()) {
             // Only the interchange header is validated prior to the dialect being confirmed
             headerValidations = new ArrayList<>();
+            headerVersion.clear();
+            headerErrors.clear();
         }
 
         validate(validator -> validator.validateSegment(this, name));
@@ -589,6 +599,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         }
 
         initializeControlSchema(selected);
+        controlSchemaSelected = true;
 
         if (transactionSchema != null) {
             // Created before the control schema was known
@@ -791,7 +802,9 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         ensureLevelAtLeast(LEVEL_ELEMENT);
 
         if (level > LEVEL_ELEMENT) {
-            writeHeldElementData(); // Only present when the last component was not ended
+            if (level == LEVEL_COMPONENT && !atomicElementWrite) {
+                completeElementData(); // The last component was not ended
+            }
             // Required even when the last component failed validation and was not ended
             validate(validator -> validator.validateSyntax(dialect, this, this, location, true));
             captureHeaderValidation(() -> controlValidator.validateSyntax(dialect, this, this, location, true));
