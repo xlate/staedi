@@ -182,8 +182,7 @@ public interface EDIStreamWriter extends AutoCloseable {
     /**
      * Initialize this writer to begin writing an interchange that is validated
      * using the built-in control schema for the given standard and version. The
-     * schema replaces any {@linkplain #setControlSchema(Schema) set previously} and
-     * remains in use for later interchanges until it is replaced.
+     * schema replaces any {@linkplain #setControlSchema(Schema) set previously}.
      *
      * <p>
      * The version is given as it will be written in the interchange header:
