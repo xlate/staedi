@@ -23,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.xlate.edi.internal.stream.StaEDIStreamLocation;
 
@@ -185,12 +187,28 @@ class EDIFACTDialectTest {
         StaEDIStreamLocation location = new StaEDIStreamLocation();
         CharacterSet characters = new CharacterSet();
         EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNB".toCharArray(), 0, 3, location, characters);
-        "UNB++111111111:1+222222222:1+200726:1455+1".chars().forEach(c -> {
+        "UNB+".chars().forEach(c -> {
             location.incrementOffset(c);
             assertTrue(edifact.appendHeader((char) c));
         });
         assertNull(edifact.getServiceAdviceLocation());
-        assertFalse(edifact.appendHeader('\''));
+        assertFalse(edifact.appendHeader('+'));
+    }
+
+    @ParameterizedTest
+    @ValueSource(chars = { '+', '\'' })
+    void testUNBConfirmedAfterVersion(char delimiter) throws EDIException {
+        StaEDIStreamLocation location = new StaEDIStreamLocation();
+        CharacterSet characters = new CharacterSet();
+        EDIFACTDialect edifact = (EDIFACTDialect) DialectFactory.getDialect("UNB".toCharArray(), 0, 3, location, characters);
+        "UNB+UNOA:3".chars().forEach(c -> {
+            location.incrementOffset(c);
+            assertTrue(edifact.appendHeader((char) c));
+            assertFalse(edifact.isConfirmed());
+        });
+        assertTrue(edifact.appendHeader(delimiter));
+        assertTrue(edifact.isConfirmed());
+        assertArrayEquals(new String[] { "UNOA", "3" }, edifact.getVersion());
     }
 
     @Test

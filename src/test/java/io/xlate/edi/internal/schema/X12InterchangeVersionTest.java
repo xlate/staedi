@@ -22,7 +22,7 @@ class X12InterchangeVersionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "00707", "00899" })
+    @ValueSource(strings = { "00707", "00899", "0050X" })
     void testUnpublishedVersionsRejected(String version) throws Exception {
         assertEquals(Arrays.asList("INVALID_CODE_VALUE@ISA12"), readErrors(version));
     }

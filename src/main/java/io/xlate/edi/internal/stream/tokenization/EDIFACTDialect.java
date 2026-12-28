@@ -207,7 +207,8 @@ public class EDIFACTDialect extends Dialect {
              * to prevent triggering an "element data" event prematurely.
              */
             characters.setClass(elementDelimiter, CharacterClass.ELEMENT_DELIMITER);
-        } else if (segmentDelimiter == value) {
+        } else if (index > 3 && (value == elementDelimiter || value == segmentDelimiter)) {
+            // The version is complete following the first element
             initialize();
             return isConfirmed();
         }

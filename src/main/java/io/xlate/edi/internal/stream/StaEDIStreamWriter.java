@@ -35,6 +35,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 
+import io.xlate.edi.internal.schema.SchemaUtils;
 import io.xlate.edi.internal.stream.tokenization.CharacterClass;
 import io.xlate.edi.internal.stream.tokenization.CharacterSet;
 import io.xlate.edi.internal.stream.tokenization.Dialect;
@@ -50,6 +51,7 @@ import io.xlate.edi.internal.stream.validation.UsageError;
 import io.xlate.edi.internal.stream.validation.Validator;
 import io.xlate.edi.internal.stream.validation.ValidatorConfig;
 import io.xlate.edi.schema.EDIReference;
+import io.xlate.edi.schema.EDISchemaException;
 import io.xlate.edi.schema.EDIType;
 import io.xlate.edi.schema.Schema;
 import io.xlate.edi.stream.EDIOutputErrorReporter;
@@ -88,6 +90,9 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     private final StaEDIStreamLocation location;
     private Schema controlSchema;
     private Validator controlValidator;
+    /** Standard and version given when the interchange was started, null if not given */
+    private String declaredStandard;
+    private String[] declaredVersion;
     private boolean transactionSchemaAllowed = false;
     private boolean transaction = false;
     private Schema transactionSchema;
@@ -385,6 +390,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         }
 
         unconfirmedBuffer.append(output);
+        ensureDeclaredVersion(); // Before any of the header is written to the output
 
         if (dialect.isConfirmed()) {
             // Set up the delimiters again once the dialect has confirmed them
@@ -428,12 +434,81 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     }
 
     @Override
+    public EDIStreamWriter startInterchange(String standard, String... version) throws EDIStreamException {
+        ensureLevel(LEVEL_INITIAL);
+        ensureState(State.INITIAL);
+        setControlSchema(getControlSchema(standard, version));
+
+        if (transactionSchema != null) {
+            // Created before the control schema was known
+            transactionValidator = Validator.forSchema(transactionSchema, controlSchema, this);
+        }
+
+        startInterchange();
+        declaredStandard = standard;
+        declaredVersion = version.clone();
+        return this;
+    }
+
+    private static Schema getControlSchema(String standard, String[] version) throws EDIStreamException {
+        final Schema schema;
+
+        try {
+            schema = SchemaUtils.getControlSchema(standard, version);
+        } catch (EDISchemaException e) {
+            throw new EDIStreamException(e);
+        }
+
+        if (schema == null) {
+            throw new EDIStreamException(String.format("Control schema not found for standard %s, version %s",
+                                                       standard,
+                                                       String.join(", ", version)));
+        }
+
+        return schema;
+    }
+
+    private void ensureDeclaredStandard() throws EDIStreamException {
+        if (declaredStandard != null && !declaredStandard.equals(dialect.getStandard())) {
+            throw new EDIStreamException(String.format("Interchange started with standard %s, but header is %s",
+                                                       declaredStandard,
+                                                       dialect.getStandard()), location);
+        }
+    }
+
+    private void ensureDeclaredVersion() throws EDIStreamException {
+        if (declaredVersion != null && dialect.isConfirmed()) {
+            final String declared = versionString(declaredVersion);
+            final String written = versionString(dialect.getVersion());
+
+            if (!declared.equals(written)) {
+                throw new EDIStreamException(String.format("Interchange started with version %s, but header has version %s",
+                                                           declared,
+                                                           written), location);
+            }
+        }
+    }
+
+    /** Trailing empty components are not significant */
+    private static String versionString(String[] version) {
+        int length = version.length;
+
+        while (length > 0 && version[length - 1].isEmpty()) {
+            length--;
+        }
+
+        return String.join(":", Arrays.copyOf(version, length));
+    }
+
+    @Override
     public EDIStreamWriter startInterchange() {
         ensureLevel(LEVEL_INITIAL);
         ensureState(State.INITIAL);
         level = LEVEL_INTERCHANGE;
+        declaredStandard = null;
+        declaredVersion = null;
         if (controlSchema == null) {
-            LOGGER.warning("Starting interchange without control structure validation. See EDIStreamWriter#setControlSchema");
+            LOGGER.warning("Starting interchange without control structure validation. See EDIStreamWriter#startInterchange(String, String...)");
         }
         return this;
     }
@@ -455,6 +530,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
 
         if (state == State.INITIAL) {
             dialect = DialectFactory.getDialect(name, location, characters);
+            ensureDeclaredStandard();
             setupDelimiters();
 
             if (dialect instanceof EDIFACTDialect) {

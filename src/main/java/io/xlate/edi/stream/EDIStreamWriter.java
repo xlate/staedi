@@ -180,6 +180,44 @@ public interface EDIStreamWriter extends AutoCloseable {
     EDIStreamWriter startInterchange() throws EDIStreamException;
 
     /**
+     * Initialize this writer to begin writing an interchange that is validated
+     * using the built-in control schema for the given standard and version. The
+     * schema replaces any {@linkplain #setControlSchema(Schema) set previously}.
+     *
+     * <p>
+     * The version is given as it will be written in the interchange header:
+     * <ul>
+     * <li>X12: the value of <code>ISA12</code>, e.g. <code>"00501"</code>
+     * <li>EDIFACT: the components of <code>UNB01</code>, e.g. <code>"UNOA", "3"</code>
+     * <li>TRADACOMS: the components of <code>STX01</code>, e.g. <code>"ANA", "1"</code>
+     * </ul>
+     *
+     * <p>
+     * An {@link EDIStreamException} is thrown while writing the interchange header
+     * when its standard or version differs from the one given. No part of the
+     * interchange is written to the output, and it can not be continued when the
+     * version differs.
+     *
+     * <p>
+     * This method does not write any output to the underlying stream.
+     *
+     * @param standard
+     *            the standard, e.g. X12 or EDIFACT
+     * @param version
+     *            the version of the standard, as written in the interchange header
+     * @return this EDI stream writer
+     * @throws EDIStreamException
+     *             when there is no built-in control schema for the standard and
+     *             version, or it can not be loaded
+     * @throws IllegalStateException
+     *             when the writer is in any state other than the initial state
+     *
+     * @see io.xlate.edi.stream.EDIStreamConstants.Standards
+     * @since 1.29
+     */
+    EDIStreamWriter startInterchange(String standard, String... version) throws EDIStreamException;
+
+    /**
      * Completes an interchange and returns the writer to its initial state. Any
      * data pending output will be {@linkplain #flush() flushed}.
      *

@@ -57,10 +57,14 @@ public interface SchemaFactory {
      * @param standard
      *            the standard, e.g. X12 or EDIFACT
      * @param version
-     *            the version of the standard
-     * @return the control schema corresponding to the standard and version
+     *            the version of the standard, as written in the interchange
+     *            header, e.g. <code>00501</code> for X12, or
+     *            <code>UNOA</code> and <code>3</code> for EDIFACT
+     * @return the control schema corresponding to the standard and version, or
+     *         null if there is none
      * @throws EDISchemaException
-     *             when the schema can not be loaded.
+     *             when the version is not in the form used by the standard, or
+     *             the schema can not be loaded.
      *
      * @since 1.5
      */
