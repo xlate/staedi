@@ -176,6 +176,12 @@ public class Validator {
             this.location = location.copy();
         }
 
+        boolean isLocatedAt(Location other) {
+            // Entries are always from the current segment
+            return location.getElementPosition() == other.getElementPosition()
+                    && location.getElementOccurrence() == other.getElementOccurrence()
+                    && location.getComponentPosition() == other.getComponentPosition();
+        }
     }
 
     public static Validator forSchema(Schema schema, Schema containerSchema, ValidatorConfig config) {
@@ -1437,12 +1443,15 @@ public class Validator {
     }
 
     /**
-     * Discard the control reference taken from the header element at the given location, for use
-     * when the element was rejected and is not part of the output.
+     * Discard the value retained from the element at the given location, for use when the element
+     * was rejected and is not part of the output. The value may be waiting for validation or may
+     * be a control reference.
      *
      * @param location location of the rejected element
      */
-    public void clearControlReference(Location location) {
+    public void discardElement(Location location) {
+        revalidationQueue.removeIf(entry -> entry.isLocatedAt(location));
+
         UsageNode loop = segment.getParent();
 
         if (loop instanceof ControlUsageNode && ((ControlUsageNode) loop).clearReference(location)) {

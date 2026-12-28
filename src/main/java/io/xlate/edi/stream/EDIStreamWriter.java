@@ -29,8 +29,9 @@ import io.xlate.edi.schema.Schema;
  *
  * <p>
  * When a schema is set and no {@link EDIOutputErrorReporter} is used, invalid
- * data causes an {@link EDIValidationException}. If the exception is thrown for
- * the value of an element or component, that element or component remains open.
+ * data causes an {@link EDIValidationException}. If the exception is thrown while
+ * an element or component is being written or ended, that element or component
+ * remains open.
  * To continue writing, call {@link #endElement()} or {@link #endComponent()}, which
  * will not validate the value again. Do not write more text before ending it, as that
  * text is neither validated nor formatted.

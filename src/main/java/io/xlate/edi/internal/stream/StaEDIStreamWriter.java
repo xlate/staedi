@@ -908,7 +908,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
             value = validateElement(text);
         } catch (EDIValidationException e) {
             // The value will not be written
-            validator().ifPresent(validator -> validator.clearControlReference(location));
+            validator().ifPresent(validator -> validator.discardElement(location));
             throw e;
         }
 

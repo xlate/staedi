@@ -792,4 +792,31 @@ class StaEDIStreamWriterFormatElementsTest {
         }
         assertInvalid(EDIStreamValidationError.REQUIRED_DATA_ELEMENT_MISSING, writer::endElement);
     }
+
+    @Test
+    void testRejectedRepeatNotValidatedWithVersion() throws Exception {
+        EDIStreamWriter writer = startX12("00501");
+        writer.writeStartSegment("GS");
+        writer.writeElement("FA").writeElement("SENDER").writeElement("RECEIVER").writeElement("20200301");
+        writer.writeRepeatElement().writeElementData("200301");
+        assertInvalid(EDIStreamValidationError.TOO_MANY_REPETITIONS, writer::endElement);
+        writer.endElement();
+        writer.writeElement("1430").writeElement("1").writeElement("X").writeElement("005010");
+        writer.writeEndSegment(); // The rejected value was not written
+        writer.flush();
+        assertEquals("GS*FA*SENDER*RECEIVER*20200301^*1430*1*X*005010", stream.toString().split("~")[1]);
+    }
+
+    @Test
+    void testAcceptedValueValidatedWithVersionAfterRejectedRepeat() throws Exception {
+        EDIStreamWriter writer = startX12("00501");
+        writer.writeStartSegment("GS");
+        writer.writeElement("FA").writeElement("SENDER").writeElement("RECEIVER").writeElement("200301");
+        writer.writeRepeatElement().writeElementData("20200301");
+        assertInvalid(EDIStreamValidationError.TOO_MANY_REPETITIONS, writer::endElement);
+        writer.endElement();
+        writer.writeElement("1430").writeElement("1").writeElement("X").writeElement("005010");
+        EDIValidationException thrown = assertThrows(EDIValidationException.class, writer::writeEndSegment);
+        assertEquals("200301", thrown.getData().toString()); // Written, so it is still validated
+    }
 }
