@@ -38,6 +38,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
@@ -1566,7 +1567,7 @@ public class Validator {
         List<EDIStreamValidationError> errors = new ArrayList<>();
         if (this.formatElements && formattedValue != null) {
             formattedValue.setLength(0);
-            element.format(dialect, value, formattedValue);
+            getFormatElement(dialect, element, implElement).format(dialect, value, formattedValue);
             value = formattedValue;
         }
 
@@ -1582,6 +1583,37 @@ public class Validator {
         if (errors.isEmpty() && implSegmentSelected && implElement != null) {
             validateImplElementValue(dialect, element, implElement, value);
         }
+    }
+
+    /**
+     * Get the element with the minimum length to use for padding, which an
+     * implementation may change. When the implementation is not yet selected, it is
+     * the one with the shortest minimum length of those that may be selected.
+     */
+    UsageNode getFormatElement(Dialect dialect, UsageNode element, UsageNode implElement) {
+        if (implSegmentSelected) {
+            return implElement != null ? implElement : element;
+        }
+
+        final String version = dialect.getTransactionVersionString();
+
+        return implSegmentCandidates.stream()
+                .map(candidate -> getCandidateElement(candidate, element))
+                .filter(Objects::nonNull)
+                .min(Comparator.comparingLong(node -> node.getSimpleType().getMinLength(version)))
+                .orElse(element);
+    }
+
+    static UsageNode getCandidateElement(UsageNode candidate, UsageNode element) {
+        final UsageNode implSegment = toSegment(candidate);
+        final UsageNode parent = element.getParent();
+
+        if (parent.isNodeType(EDIType.Type.COMPOSITE)) {
+            final UsageNode implComposite = implSegment.getChild(parent.getIndex());
+            return implComposite != null ? implComposite.getChild(element.getIndex()) : null;
+        }
+
+        return implSegment.getChild(element.getIndex());
     }
 
     void validateImplElementValue(Dialect dialect, UsageNode element, UsageNode implElement, CharSequence value) {
