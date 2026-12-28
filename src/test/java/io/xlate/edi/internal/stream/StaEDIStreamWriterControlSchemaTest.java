@@ -83,6 +83,13 @@ class StaEDIStreamWriterControlSchemaTest {
                 .createSchema(new ByteArrayInputStream(TRANSACTION_SCHEMA.getBytes(StandardCharsets.UTF_8)));
     }
 
+    /** The document code written by {@link #edifact} is longer than this schema allows */
+    static Schema messageSchema() throws Exception {
+        String schema = TRANSACTION_SCHEMA.replace("S01", "BGM").replace("maxLength=\"3\"", "maxLength=\"2\"");
+        return SchemaFactory.newFactory()
+                .createSchema(new ByteArrayInputStream(schema.getBytes(StandardCharsets.UTF_8)));
+    }
+
     /**
      * Write the content using both a provided and a selected schema, verify the output and
      * errors are the same, and return the errors.
@@ -481,5 +488,132 @@ class StaEDIStreamWriterControlSchemaTest {
             writer.writeElement("1").writeEndSegment();
         });
         assertErrorTypes(actual, EDIStreamValidationError.INVALID_CHARACTER_DATA);
+    }
+
+    @Test
+    void testVersionElementRepeated() throws Exception {
+        List<String> actual = assertSameAsProvided(controlSchema(Standards.EDIFACT, "UNOA", "4"), writer -> {
+            writer.startInterchange();
+            writer.writeStartSegment("UNB");
+            writer.writeStartElement().writeComponent("UNOA").writeComponent("4");
+            // The version is that of the first occurrence
+            writer.writeRepeatElement().writeComponent("UNOA").writeComponent("3").endElement();
+            writer.writeElement("SENDER").writeElement("RECEIVER");
+            writer.writeStartElement().writeComponent("20200301").writeComponent("0930").endElement();
+            writer.writeElement("1").writeEndSegment();
+        });
+
+        assertErrorTypes(actual, EDIStreamValidationError.TOO_MANY_REPETITIONS);
+        assertTrue(stream.toString().startsWith("UNB+UNOA:4*UNOA:3+SENDER"), stream::toString);
+    }
+
+    @Test
+    void testRepeatedElementBeforeVersion() throws Exception {
+        EDIStreamWriter writer = newWriter(true);
+        writer.startInterchange();
+        writer.writeStartSegment("ISA").writeElement("00");
+        writer.writeStartElement().writeElementData("          ").endElement();
+        writer.writeRepeatElement().writeElementData("          ").endElement();
+        for (String value : new String[] { "00", "          ", "ZZ", "SENDER         ", "ZZ", "RECEIVER       ",
+                                           "200301", "1430", "^", "00501" }) {
+            writer.writeElement(value);
+        }
+
+        EDIValidationException thrown = assertThrows(EDIValidationException.class, writer::writeEndSegment);
+        assertEquals(EDIStreamValidationError.TOO_MANY_REPETITIONS, thrown.getError());
+        assertEquals(2, thrown.getLocation().getElementPosition());
+        assertEquals(2, thrown.getLocation().getElementOccurrence());
+        assertNull(thrown.getNextException());
+    }
+
+    @Test
+    void testSegmentEndedWithVersionElementOpen() throws Exception {
+        List<String> actual = assertSameAsProvided(controlSchema(Standards.EDIFACT, "UNOA", "3"), writer -> {
+            writer.startInterchange();
+            writer.writeStartSegment("UNB");
+            writer.writeStartElement().writeComponent("XXXX").startComponent().writeElementData("3");
+            writer.writeEndSegment();
+        });
+
+        assertEquals("UNB+XXXX:3'", stream.toString());
+        assertTrue(actual.get(0).startsWith("INVALID_CODE_VALUE|"), actual::toString);
+        assertTrue(actual.get(1).startsWith("REQUIRED_DATA_ELEMENT_MISSING|"), actual::toString);
+    }
+
+    @Test
+    void testSelectedSchemaNotRetainedWhenNextVersionUnknown() throws Exception {
+        factory.setProperty(EDIOutputFactory.PRETTY_PRINT, true);
+        reportErrors();
+        EDIStreamWriter writer = newWriter(true);
+        writer.setTransactionSchema(messageSchema());
+        edifact(writer, false, new String[] { "UNOA", "3" }, "SENDER", "REF1");
+        assertSame(controlSchema(Standards.EDIFACT, "UNOA", "3"), writer.getControlSchema());
+        assertErrorTypes(errors, EDIStreamValidationError.DATA_ELEMENT_TOO_LONG);
+        errors.clear();
+
+        // The missing sender, message content, and trailer reference are not validated without a control schema
+        edifact(writer, false, new String[] { "UNOA", "0" }, "", "REF2");
+        assertNull(writer.getControlSchema());
+        assertErrorTypes(errors);
+    }
+
+    @Test
+    void testTransactionSchemaRetainedForEachInterchange() throws Exception {
+        factory.setProperty(EDIOutputFactory.PRETTY_PRINT, true);
+        reportErrors();
+        EDIStreamWriter writer = newWriter(true);
+        writer.setTransactionSchema(messageSchema());
+
+        for (String version : new String[] { "3", "4" }) {
+            String[] syntax = { "UNOA", version };
+            errors.clear();
+            edifact(writer, false, syntax, "SENDER", "REF1");
+            assertSame(controlSchema(Standards.EDIFACT, syntax), writer.getControlSchema());
+            assertErrorTypes(errors, EDIStreamValidationError.DATA_ELEMENT_TOO_LONG);
+        }
+    }
+
+    static EDIStreamWriter unbBeforeDateTime(EDIStreamWriter writer) throws EDIStreamException {
+        writer.startInterchange();
+        writer.writeStartSegment("UNB");
+        writer.writeStartElement().writeComponent("UNOA").writeComponent("3").endElement();
+        return writer.writeElement("SENDER").writeElement("RECEIVER");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, false", "false, false", "true, true", "false, true" })
+    void testEndElementRetriedAfterMissingComponent(boolean endComponent, boolean format) throws Exception {
+        factory.setProperty(EDIOutputFactory.FORMAT_ELEMENTS, format);
+        EDIStreamWriter writer = unbBeforeDateTime(newWriter(true));
+        writer.writeStartElement().startComponent().writeElementData("200301");
+        if (endComponent) {
+            writer.endComponent();
+        }
+
+        EDIValidationException missing = assertThrows(EDIValidationException.class, writer::endElement);
+        assertEquals(EDIStreamValidationError.REQUIRED_DATA_ELEMENT_MISSING, missing.getError());
+        assertNull(missing.getNextException());
+
+        writer.endElement(); // The date is not validated again
+        writer.writeElement("1").writeEndSegment();
+        writer.flush();
+        assertEquals("UNB+UNOA:3+SENDER+RECEIVER+200301+1'", stream.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testEndElementRetriedAfterInvalidComponentNotEnded(boolean format) throws Exception {
+        factory.setProperty(EDIOutputFactory.FORMAT_ELEMENTS, format);
+        EDIStreamWriter writer = unbBeforeDateTime(newWriter(true));
+        writer.writeStartElement().writeComponent("200301").startComponent().writeElementData("ABCD");
+
+        EDIValidationException invalid = assertThrows(EDIValidationException.class, writer::endElement);
+        assertEquals(EDIStreamValidationError.INVALID_CHARACTER_DATA, invalid.getError());
+
+        writer.endElement();
+        writer.writeElement("1").writeEndSegment();
+        writer.flush();
+        // Text is written before it is validated, unless it was held to be formatted
+        assertEquals("UNB+UNOA:3+SENDER+RECEIVER+200301:" + (format ? "" : "ABCD") + "+1'", stream.toString());
     }
 }

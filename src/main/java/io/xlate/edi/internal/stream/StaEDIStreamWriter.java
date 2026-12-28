@@ -803,7 +803,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
 
         if (level > LEVEL_ELEMENT) {
             if (level == LEVEL_COMPONENT && !atomicElementWrite) {
-                completeElementData(); // The last component was not ended
+                endComponent(); // Not validated again if the element is ended again after an exception
             }
             // Required even when the last component failed validation and was not ended
             validate(validator -> validator.validateSyntax(dialect, this, this, location, true));
