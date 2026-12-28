@@ -33,8 +33,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import io.xlate.edi.internal.schema.SchemaUtils;
 import io.xlate.edi.internal.stream.tokenization.CharacterClass;
 import io.xlate.edi.internal.stream.tokenization.CharacterSet;
 import io.xlate.edi.internal.stream.tokenization.Dialect;
@@ -50,6 +52,7 @@ import io.xlate.edi.internal.stream.validation.UsageError;
 import io.xlate.edi.internal.stream.validation.Validator;
 import io.xlate.edi.internal.stream.validation.ValidatorConfig;
 import io.xlate.edi.schema.EDIReference;
+import io.xlate.edi.schema.EDISchemaException;
 import io.xlate.edi.schema.EDIType;
 import io.xlate.edi.schema.Schema;
 import io.xlate.edi.stream.EDIOutputErrorReporter;
@@ -73,6 +76,11 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     private static final int LEVEL_COMPOSITE = 4;
     private static final int LEVEL_COMPONENT = 5;
 
+    /** Position of the version in the X12 ISA segment */
+    private static final int X12_VERSION_ELEMENT = 12;
+    /** Position of the version in the EDIFACT UNB and TRADACOMS STX segments */
+    private static final int DEFAULT_VERSION_ELEMENT = 1;
+
     private int level;
 
     private State state = State.INITIAL;
@@ -88,6 +96,15 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     private final StaEDIStreamLocation location;
     private Schema controlSchema;
     private Validator controlValidator;
+    private final boolean validateControlStructure;
+    /**
+     * Validation steps for the interchange header, held until its version is known and a
+     * control schema can be selected. Null unless the header is currently being captured.
+     */
+    private List<Runnable> headerValidations;
+    private final List<String> headerVersion = new ArrayList<>(5);
+    /** Errors in the header elements written before the control schema was selected, thrown when the segment ends */
+    private final List<EDIValidationException> headerErrors = new ArrayList<>();
     private boolean transactionSchemaAllowed = false;
     private boolean transaction = false;
     private Schema transactionSchema;
@@ -140,6 +157,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         this.emptyElementTruncation = booleanValue(properties.get(EDIOutputFactory.TRUNCATE_EMPTY_ELEMENTS));
         this.prettyPrint = booleanValue(properties.get(EDIOutputFactory.PRETTY_PRINT));
         this.formatElements = booleanValue(properties.get(EDIOutputFactory.FORMAT_ELEMENTS));
+        this.validateControlStructure = booleanValue(properties.get(EDIOutputFactory.EDI_VALIDATE_CONTROL_STRUCTURE));
         this.location = new StaEDIStreamLocation();
     }
 
@@ -279,6 +297,10 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     @Override
     public void setControlSchema(Schema controlSchema) {
         ensureLevel(LEVEL_INITIAL);
+        initializeControlSchema(controlSchema);
+    }
+
+    private void initializeControlSchema(Schema controlSchema) {
         this.controlSchema = controlSchema;
         controlValidator = Validator.forSchema(controlSchema, null, this);
 
@@ -432,8 +454,9 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         ensureLevel(LEVEL_INITIAL);
         ensureState(State.INITIAL);
         level = LEVEL_INTERCHANGE;
-        if (controlSchema == null) {
-            LOGGER.warning("Starting interchange without control structure validation. See EDIStreamWriter#setControlSchema");
+        if (controlSchema == null && !validateControlStructure) {
+            LOGGER.warning("Starting interchange without control structure validation. See EDIStreamWriter#setControlSchema "
+                    + "and EDIOutputFactory#EDI_VALIDATE_CONTROL_STRUCTURE");
         }
         return this;
     }
@@ -501,12 +524,120 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     }
 
     void segmentValidation(String name) {
+        if (validateControlStructure && controlSchema == null && !dialect.isConfirmed()) {
+            // Only the interchange header is validated prior to the dialect being confirmed
+            headerValidations = new ArrayList<>();
+        }
+
         validate(validator -> validator.validateSegment(this, name));
 
         if (exitTransaction(name)) {
             transaction = false;
             validate(validator -> validator.validateSegment(this, name));
         }
+    }
+
+    /**
+     * Hold a validation step of the interchange header to be run by
+     * {@link #validateInterchangeHeader()}. No operation outside of the header
+     * or once a control schema is available.
+     */
+    private void captureHeaderValidation(Runnable step) {
+        if (headerValidations != null) {
+            headerValidations.add(step);
+        }
+    }
+
+    private void captureHeaderElement(CharSequence data) {
+        final String value = data.toString(); // The source may be a re-used buffer
+
+        if (isHeaderVersionElement() && location.getElementOccurrence() == 1) {
+            headerVersion.add(value);
+        }
+
+        captureHeaderValidation(() -> {
+            // The value was written as received, so it is validated without formatting
+            if (!controlValidator.validateElement(dialect, location, value, derivedComposite(controlValidator), null)) {
+                reportElementErrors(controlValidator, value);
+            }
+        });
+    }
+
+    private boolean isHeaderVersionElement() {
+        final int versionElement = dialect instanceof X12Dialect ? X12_VERSION_ELEMENT : DEFAULT_VERSION_ELEMENT;
+        return location.getElementPosition() == versionElement;
+    }
+
+    /**
+     * Select the control schema using the version in the interchange header, then
+     * validate the part of the header already written. The location and level are
+     * moved back through the header so that errors have the same positions as they
+     * would when the schema is set prior to starting the interchange. The elements
+     * are complete, so errors to be thrown are kept until the segment ends.
+     */
+    private void validateInterchangeHeader() {
+        if (headerValidations == null) {
+            return;
+        }
+
+        final List<Runnable> validations = headerValidations;
+        headerValidations = null;
+        final Schema selected = selectControlSchema();
+
+        if (selected == null) {
+            return;
+        }
+
+        initializeControlSchema(selected);
+
+        if (transactionSchema != null) {
+            // Created before the control schema was known
+            transactionValidator = Validator.forSchema(transactionSchema, controlSchema, this);
+        }
+
+        final String tag = location.getSegmentTag();
+        location.clearSegmentLocations(false);
+
+        errors.clear();
+        controlValidator.validateSegment(this, tag);
+        controlValidator.countSegment(tag);
+        validations.forEach(Runnable::run);
+        level = LEVEL_SEGMENT;
+        headerErrors.addAll(errors);
+        errors.clear();
+    }
+
+    private void throwHeaderErrors() {
+        if (!headerErrors.isEmpty()) {
+            final EDIValidationException thrown = validationExceptionChain(headerErrors);
+            headerErrors.clear(); // The client may end the segment again to continue
+            throw thrown;
+        }
+    }
+
+    private Schema selectControlSchema() {
+        final String standard = dialect.getStandard();
+        final String[] version = headerVersion.toArray(new String[0]);
+        Schema selected = null;
+        EDISchemaException cause = null;
+
+        // The EDIFACT version follows the syntax identifier
+        if (version.length > (dialect instanceof EDIFACTDialect ? 1 : 0)) {
+            try {
+                selected = SchemaUtils.getControlSchema(standard, version);
+            } catch (EDISchemaException e) {
+                cause = e;
+            }
+        }
+
+        if (selected == null) {
+            LOGGER.log(Level.WARNING, cause, () -> String.format(
+                    "Control structures will not be validated, no control schema available for standard %s, version %s",
+                    standard,
+                    String.join(", ", version)));
+        }
+
+        return selected;
     }
 
     void terminateSegmentTag() throws EDIStreamException {
@@ -564,6 +695,8 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
             completeElementData();
         }
         level = LEVEL_SEGMENT;
+        validateInterchangeHeader(); // Only when the segment ended without completing the version element
+        throwHeaderErrors();
         validate(validator -> {
             validator.clearImplementationCandidates(this);
             validator.validateSyntax(dialect, this, this, location, false);
@@ -602,6 +735,10 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         atomicElementWrite = false;
         level = LEVEL_ELEMENT;
         location.incrementElementPosition();
+        captureHeaderValidation(() -> {
+            level = LEVEL_ELEMENT;
+            location.incrementElementPosition();
+        });
         elementBuffer.setLength(0);
         elementLength = 0;
         emptyComponents = 0;
@@ -638,6 +775,10 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         write(this.repetitionSeparator);
         level = LEVEL_ELEMENT;
         location.incrementElementOccurrence();
+        captureHeaderValidation(() -> {
+            level = LEVEL_ELEMENT;
+            location.incrementElementOccurrence();
+        });
         elementBuffer.setLength(0);
         elementLength = 0;
         emptyComponents = 0;
@@ -653,12 +794,17 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
             writeHeldElementData(); // Only present when the last component was not ended
             // Required even when the last component failed validation and was not ended
             validate(validator -> validator.validateSyntax(dialect, this, this, location, true));
+            captureHeaderValidation(() -> controlValidator.validateSyntax(dialect, this, this, location, true));
         } else if (!atomicElementWrite) {
             completeElementData();
         }
 
         location.clearComponentPosition();
         level = LEVEL_SEGMENT;
+        captureHeaderValidation(() -> {
+            level = LEVEL_SEGMENT;
+            location.clearComponentPosition();
+        });
 
         if (elementLength > 0) {
             unterminatedElement = true;
@@ -668,6 +814,11 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
 
         if (state == State.ELEMENT_DATA_BINARY) {
             state = State.ELEMENT_END_BINARY;
+        }
+
+        if (headerValidations != null && isHeaderVersionElement()) {
+            // The remaining elements of the header are formatted and validated as they are written
+            validateInterchangeHeader();
         }
 
         return this;
@@ -696,6 +847,10 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
 
         level = LEVEL_COMPONENT;
         location.incrementComponentPosition();
+        captureHeaderValidation(() -> {
+            level = LEVEL_COMPONENT;
+            location.incrementComponentPosition();
+        });
         elementBuffer.setLength(0);
         elementLength = 0;
     }
@@ -716,6 +871,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
 
         atomicElementWrite = false; // Applies to the component only, the composite is validated when it ends
         level = LEVEL_COMPOSITE;
+        captureHeaderValidation(() -> level = LEVEL_COMPOSITE);
         return this;
     }
 
@@ -1107,6 +1263,12 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     }
 
     private void validateCompositeOccurrence() {
+        captureHeaderValidation(() -> {
+            if (!controlValidator.validCompositeOccurrences(dialect, location)) {
+                reportElementErrors(controlValidator, "");
+            }
+        });
+
         validator().ifPresent(validator -> {
             errors.clear();
 
@@ -1121,6 +1283,11 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     }
 
     private CharSequence validateElement(CharSequence data) {
+        if (headerValidations != null) {
+            captureHeaderElement(data);
+            return data;
+        }
+
         return validator()
                 .map(validator -> validateElement(data, validator))
                 .orElse(data);

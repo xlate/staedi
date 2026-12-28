@@ -60,6 +60,7 @@ Set on `EDIOutputFactory`:
 | `EDIOutputFactory.PRETTY_PRINT` | `false` | Writes a line separator (from the `line.separator` system property) after each segment terminator. |
 | `EDIOutputFactory.TRUNCATE_EMPTY_ELEMENTS` | `false` | Omits empty trailing elements and components. For example, `SEG*E1*****~` becomes `SEG*E1~`. |
 | `EDIOutputFactory.FORMAT_ELEMENTS` | `false` | Pads elements to the minimum length given by the schema. Requires a schema. Elements are validated after they are padded, so a short value is not an error if it is valid once padded. For example, a value of `VALUE` with a minimum length of 10 is written as `VALUE` followed by five spaces. See [Formatting elements](#formatting-elements). Since 1.11. |
+| `EDIOutputFactory.EDI_VALIDATE_CONTROL_STRUCTURE` | `false` | Validates interchange, group, and transaction envelopes against a bundled control schema, selected using the version in the interchange header. Header elements up to the version are validated after they are written. Ignored when you set your own control schema with `setControlSchema`. See [Writing EDI](writing.md#control-schemas). Since 1.29. |
 
 ### Formatting elements
 
@@ -69,6 +70,7 @@ Some elements are written without being padded:
 
 - **Dates:** a date is validated, but never padded.
 - **Elements with lengths that depend on a version not yet known:** these are validated as written when the segment ends. In the X12 control segments this applies only to `GS04`, which is written before the version in `GS08`. It is a date, so it would not be padded in any case.
+- **Elements of the interchange header up to the version, when the writer selects the control schema:** with `EDI_VALIDATE_CONTROL_STRUCTURE`, the schema is not known until the version is written. This applies to X12 `ISA01` to `ISA12`, EDIFACT `UNB01`, and TRADACOMS `STX01`, which are validated as written. Later elements of the header are padded.
 - **Elements at or before a discriminator:** when an implementation schema uses an element to select a segment or loop, that element and those before it in the segment. The values of these elements are not validated.
 
 ### Delimiters

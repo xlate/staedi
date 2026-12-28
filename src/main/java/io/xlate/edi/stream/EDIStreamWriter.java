@@ -38,7 +38,9 @@ import io.xlate.edi.schema.Schema;
  *
  * <p>
  * A value with constraints that depend on a version not known when it was written
- * (e.g. X12 <code>GS04</code>) is validated by {@link #writeEndSegment()}. If the
+ * (e.g. X12 <code>GS04</code>) is validated by {@link #writeEndSegment()}, as are the
+ * values of the interchange header up to and including its version when
+ * {@link EDIOutputFactory#EDI_VALIDATE_CONTROL_STRUCTURE} is used. If the
  * exception is thrown for such a value, the element is already complete and only the
  * segment remains open. To continue writing, call {@link #writeEndSegment()} again.
  */
@@ -93,7 +95,10 @@ public interface EDIStreamWriter extends AutoCloseable {
      * <p>
      * A built-in control schema may be obtained from
      * {@link io.xlate.edi.schema.SchemaFactory#getControlSchema(String, String[])
-     * SchemaFactory#getControlSchema} to pass to this method.
+     * SchemaFactory#getControlSchema} to pass to this method. Alternatively, the
+     * writer selects one itself when
+     * {@link EDIOutputFactory#EDI_VALIDATE_CONTROL_STRUCTURE} is enabled and this
+     * method has not been called.
      *
      * @param controlSchema
      *            the schema instance to use for validation of control
