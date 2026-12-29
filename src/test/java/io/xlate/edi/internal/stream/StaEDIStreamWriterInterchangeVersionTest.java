@@ -263,9 +263,10 @@ class StaEDIStreamWriterInterchangeVersionTest {
         assertTrue(stream.toString().contains("*00502*"), stream::toString);
     }
 
-    @Test
-    void testSeveralInterchanges() throws Exception {
-        factory.setProperty(EDIOutputFactory.PRETTY_PRINT, true); // Allows for another interchange
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testSeveralInterchanges(boolean prettyPrint) throws Exception {
+        factory.setProperty(EDIOutputFactory.PRETTY_PRINT, prettyPrint);
         reportErrors();
         EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
         writer.setTransactionSchema(SchemaFactory.newFactory()
@@ -280,5 +281,154 @@ class StaEDIStreamWriterInterchangeVersionTest {
             // From the transaction schema only
             assertEquals(Collections.singletonList("BGM1 DATA_ELEMENT_TOO_LONG 380"), errors);
         }
+    }
+
+    static void isaGroupIea(EDIStreamWriter writer) throws EDIStreamException {
+        isa(writer, "SENDER         ", "00501");
+        write(writer, "GS", "FA", "SENDER", "RECEIVER", "20200301", "1430", "1", "X", "005010");
+        write(writer, "ST", "997", "0001");
+        write(writer, "AK1", "HC", "1");
+        write(writer, "AK9", "A", "1", "1", "1");
+        write(writer, "SE", "4", "0001");
+        write(writer, "GE", "1", "1");
+        write(writer, "IEA", "1", "000000001");
+        writer.endInterchange();
+    }
+
+    /** Verify each interchange was written the same as the first */
+    void assertRepeated(int count) {
+        String output = stream.toString();
+        assertEquals(0, output.length() % count, output);
+        String first = output.substring(0, output.length() / count);
+        assertEquals(String.join("", Collections.nCopies(count, first)), output);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testSeveralX12InterchangesSameSchema(boolean prettyPrint) throws Exception {
+        factory.setProperty(EDIOutputFactory.PRETTY_PRINT, prettyPrint);
+        reportErrors();
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.startInterchange(Standards.X12, "00501");
+        Schema schema = writer.getControlSchema();
+        isaGroupIea(writer);
+        writer.startInterchange();
+        assertThrows(IllegalStateException.class, writer::getStandard); // Not known until the header is written
+        isaGroupIea(writer);
+        writer.startInterchange();
+        isaGroupIea(writer);
+
+        assertSame(schema, writer.getControlSchema());
+        assertEquals(Collections.emptyList(), errors);
+        assertRepeated(3);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+                 "false, false",
+                 "false, true",
+                 "true, false",
+                 "true, true",
+    })
+    void testSeveralEDIFACTInterchangesSameSchema(boolean prettyPrint, boolean serviceAdvice) throws Exception {
+        factory.setProperty(EDIOutputFactory.PRETTY_PRINT, prettyPrint);
+        if (serviceAdvice) {
+            factory.setProperty(Delimiters.DATA_ELEMENT, '+');
+        }
+        reportErrors();
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.setControlSchema(controlSchema(Standards.EDIFACT, "UNOA", "4"));
+
+        for (int i = 0; i < 3; i++) {
+            writer.startInterchange();
+            unb(writer, "UNOA", "4");
+            message(writer);
+        }
+
+        assertEquals(Collections.emptyList(), errors);
+        assertRepeated(3);
+    }
+
+    @Test
+    void testSeveralInterchangesWithoutSchema() throws Exception {
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.startInterchange();
+        isaGroupIea(writer);
+        writer.startInterchange();
+        isaGroupIea(writer);
+        assertRepeated(2);
+    }
+
+    @Test
+    void testSeveralInterchangesOfDifferentStandards() throws Exception {
+        reportErrors();
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.startInterchange(Standards.X12, "00501");
+        isaGroupIea(writer);
+        writer.startInterchange(Standards.EDIFACT, "UNOA", "3");
+        unb(writer, "UNOA", "3");
+        // Delimiters of the X12 interchange are data here
+        write(writer, "UNH", "1*~^", new String[] { "INVOIC", "D", "96A", "UN" });
+        write(writer, "UNT", "2", "1*~^");
+        write(writer, "UNZ", "1", "REF1");
+        writer.endInterchange();
+        writer.startInterchange(Standards.X12, "00501");
+        isaGroupIea(writer);
+
+        assertEquals(Collections.emptyList(), errors);
+        assertTrue(stream.toString().contains("~UNB+UNOA:3+"), stream::toString);
+        assertTrue(stream.toString().contains("'UNH+1*~^+INVOIC:D:96A:UN'"), stream::toString);
+        assertTrue(stream.toString().contains("'ISA*00*"), stream::toString);
+    }
+
+    @Test
+    void testControlErrorsReportedInLaterInterchange() throws Exception {
+        reportErrors();
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.startInterchange(Standards.X12, "00501");
+        isaGroupIea(writer);
+        writer.startInterchange();
+        isa(writer, "SENDER         ", "00501");
+        write(writer, "IEA", "1", "000000002");
+        writer.endInterchange();
+
+        assertEquals(Arrays.asList("IEA1 CONTROL_COUNT_DOES_NOT_MATCH_ACTUAL_COUNT 1",
+                                   "IEA2 CONTROL_REFERENCE_MISMATCH 000000002"),
+                     errors);
+    }
+
+    @Test
+    void testVersionCheckedInLaterInterchange() throws Exception {
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.startInterchange(Standards.X12, "00501");
+        isaGroupIea(writer);
+        writer.startInterchange();
+        String before = stream.toString();
+        EDIStreamException thrown = assertThrows(EDIStreamException.class, () -> isa(writer, "SENDER         ", "00502"));
+        assertTrue(thrown.getMessage().contains("started with version 00501, but header has version 00502"), thrown::getMessage);
+        writer.flush();
+        assertEquals(before, stream.toString());
+    }
+
+    @Test
+    void testVersionNotCheckedAfterSchemaReplaced() throws Exception {
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.startInterchange(Standards.X12, "00501");
+        isaGroupIea(writer);
+        writer.setControlSchema(controlSchema(Standards.X12, "00501"));
+        writer.startInterchange();
+        isa(writer, "SENDER         ", "00502");
+        writer.flush();
+        assertTrue(stream.toString().contains("*00502*"), stream::toString);
+    }
+
+    @Test
+    void testInterchangeNotStartedAfterMissingTrailer() throws Exception {
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.startInterchange();
+        isa(writer, "SENDER         ", "00501");
+        writer.endInterchange();
+        assertThrows(IllegalStateException.class, writer::startInterchange);
+        assertThrows(IllegalStateException.class, () -> writer.startInterchange(Standards.X12, "00501"));
     }
 }

@@ -170,19 +170,27 @@ public interface EDIStreamWriter extends AutoCloseable {
      *
      * This method does not write any output to the underlying stream.
      *
+     * <p>
+     * Several interchanges may be written by starting another after
+     * {@link #endInterchange()}. The control schema remains in use. When it was
+     * selected using {@link #startInterchange(String, String...)}, the header of
+     * this interchange must have the same standard and version.
+     *
      * @return this EDI stream writer
      * @throws EDIStreamException
      *             is not thrown and will be removed in the next major version
      *             of StAEDI.
      * @throws IllegalStateException
-     *             when the writer is in any state other than the initial state
+     *             when an interchange has been started and not yet ended, or
+     *             the previous interchange was ended without its trailer
      */
     EDIStreamWriter startInterchange() throws EDIStreamException;
 
     /**
      * Initialize this writer to begin writing an interchange that is validated
      * using the built-in control schema for the given standard and version. The
-     * schema replaces any {@linkplain #setControlSchema(Schema) set previously}.
+     * schema replaces any {@linkplain #setControlSchema(Schema) set previously}
+     * and remains in use for later interchanges until it is replaced.
      *
      * <p>
      * The version is given as it will be written in the interchange header:
@@ -210,7 +218,8 @@ public interface EDIStreamWriter extends AutoCloseable {
      *             when there is no built-in control schema for the standard and
      *             version, or it can not be loaded
      * @throws IllegalStateException
-     *             when the writer is in any state other than the initial state
+     *             when an interchange has been started and not yet ended, or
+     *             the previous interchange was ended without its trailer
      *
      * @see io.xlate.edi.stream.EDIStreamConstants.Standards
      * @since 1.29
