@@ -240,6 +240,7 @@ public class Lexer {
             break;
         case HEADER_RELEASE:
         case DATA_RELEASE:
+        case TRAILER_RELEASE:
             // Skip this character - next character will be literal value
             break;
         case ELEMENT_DATA_BINARY:
