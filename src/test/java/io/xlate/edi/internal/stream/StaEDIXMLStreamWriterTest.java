@@ -4,6 +4,7 @@ import static io.xlate.edi.test.StaEDITestUtil.assertEqualsNormalizeLineSeparato
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -22,11 +23,16 @@ import javax.xml.transform.stream.StreamSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.mockito.Mockito;
 
+import io.xlate.edi.schema.SchemaFactory;
 import io.xlate.edi.stream.EDINamespaces;
 import io.xlate.edi.stream.EDIOutputFactory;
+import io.xlate.edi.stream.EDIStreamConstants.Standards;
+import io.xlate.edi.stream.EDIStreamValidationError;
 import io.xlate.edi.stream.EDIStreamWriter;
+import io.xlate.edi.stream.EDIValidationException;
 
 class StaEDIXMLStreamWriterTest {
 
@@ -565,5 +571,120 @@ class StaEDIXMLStreamWriterTest {
         StAXResult result = new StAXResult(it);
         Transformer tx = TransformerFactory.newInstance().newTransformer();
         assertDoesNotThrow(() -> tx.transform(source, result));
+    }
+
+    /** Start an EDIFACT interchange that is validated, up to and including UNB01 */
+    void startValidatedUNB() throws Exception {
+        stream = new ByteArrayOutputStream();
+        ediWriter = EDIOutputFactory.newFactory().createEDIStreamWriter(stream);
+        ediWriter.setControlSchema(SchemaFactory.newFactory().getControlSchema(Standards.EDIFACT, new String[] { "UNOA", "3" }));
+        it = new StaEDIXMLStreamWriter(ediWriter);
+        it.writeStartDocument();
+        it.writeStartElement(EDINamespaces.LOOPS, "INTERCHANGE");
+        it.writeStartElement(EDINamespaces.SEGMENTS, "UNB");
+        writeComposite("UNB01", "UNOA", "3");
+    }
+
+    void writeComposite(String name, String... components) throws XMLStreamException {
+        it.writeStartElement(EDINamespaces.COMPOSITES, name);
+        for (int i = 0; i < components.length; i++) {
+            startElement(name + "-" + (i + 1), components[i]);
+            it.writeEndElement();
+        }
+        it.writeEndElement();
+    }
+
+    void startElement(String name, String text) throws XMLStreamException {
+        it.writeStartElement(EDINamespaces.ELEMENTS, name);
+        it.writeCharacters(text);
+    }
+
+    static void assertRejected(EDIStreamValidationError expected, Executable executable) {
+        Throwable cause = assertThrows(XMLStreamException.class, executable).getCause();
+        assertEquals(expected, assertInstanceOf(EDIValidationException.class, cause).getError());
+    }
+
+    static final String LONG = "LONGER-THAN-THE-MAXIMUM-LENGTH-OF-THE-ELEMENT";
+
+    @Test
+    void testContinueAfterElementRejected() throws Exception {
+        startValidatedUNB();
+        writeComposite("UNB02", "S");
+        writeComposite("UNB03", "R");
+        writeComposite("UNB04", "200301", "1430");
+        startElement("UNB05", LONG);
+        assertRejected(EDIStreamValidationError.DATA_ELEMENT_TOO_LONG, it::writeEndElement);
+        it.writeEndElement();
+        writeComposite("UNB06", "PW");
+        it.writeEndElement();
+        it.flush();
+        assertEquals("UNB+UNOA:3+S+R+200301:1430+" + LONG + "+PW'", stream.toString());
+    }
+
+    @Test
+    void testContinueAfterComponentsRejected() throws Exception {
+        startValidatedUNB();
+        it.writeStartElement(EDINamespaces.COMPOSITES, "UNB02");
+        startElement("UNB02-1", LONG);
+        assertRejected(EDIStreamValidationError.DATA_ELEMENT_TOO_LONG, it::writeEndElement);
+        it.writeEndElement();
+        startElement("UNB02-2", "TOOLONG"); // Last component
+        assertRejected(EDIStreamValidationError.DATA_ELEMENT_TOO_LONG, it::writeEndElement);
+        it.writeEndElement();
+        it.writeEndElement();
+        writeComposite("UNB03", "R");
+        writeComposite("UNB04", "200301", "1430");
+        startElement("UNB05", "REF1");
+        it.writeEndElement();
+        it.writeEndElement();
+        it.flush();
+        assertEquals("UNB+UNOA:3+" + LONG + ":TOOLONG+R+200301:1430+REF1'", stream.toString());
+    }
+
+    @Test
+    void testContinueAfterEmptyElementRejected() throws Exception {
+        startValidatedUNB();
+        it.writeStartElement(EDINamespaces.COMPOSITES, "UNB02");
+        assertRejected(EDIStreamValidationError.REQUIRED_DATA_ELEMENT_MISSING,
+                       () -> it.writeEmptyElement(EDINamespaces.ELEMENTS, "UNB02-1"));
+        it.writeEndElement();
+        startElement("UNB02-2", "ZZ");
+        assertRejected(EDIStreamValidationError.INVALID_CODE_VALUE, it::writeEndElement);
+        it.writeEndElement();
+        it.writeEndElement();
+        writeComposite("UNB03", "R");
+        it.flush();
+        assertEquals("UNB+UNOA:3+:ZZ+R", stream.toString());
+    }
+
+    @Test
+    void testContinueAfterSkippedElementsRejected() throws Exception {
+        startValidatedUNB();
+        writeComposite("UNB02", "S");
+        assertRejected(EDIStreamValidationError.REQUIRED_DATA_ELEMENT_MISSING, // UNB03
+                       () -> it.writeStartElement(EDINamespaces.COMPOSITES, "UNB04"));
+        it.writeStartElement(EDINamespaces.COMPOSITES, "UNB04");
+        assertRejected(EDIStreamValidationError.REQUIRED_DATA_ELEMENT_MISSING, // UNB04-1
+                       () -> it.writeStartElement(EDINamespaces.ELEMENTS, "UNB04-2"));
+        startElement("UNB04-2", "1430");
+        it.writeEndElement();
+        it.writeEndElement();
+        startElement("UNB05", "REF1");
+        it.writeEndElement();
+        it.writeEndElement();
+        it.flush();
+        assertEquals("UNB+UNOA:3+S++:1430+REF1'", stream.toString());
+    }
+
+    @Test
+    void testContinueAfterSegmentRejected() throws Exception {
+        startValidatedUNB();
+        writeComposite("UNB02", "S");
+        it.setPrefix("e", EDINamespaces.ELEMENTS);
+        assertRejected(EDIStreamValidationError.REQUIRED_DATA_ELEMENT_MISSING, it::writeEndElement);
+        assertEquals(EDINamespaces.ELEMENTS, it.getNamespaceURI("e")); // Segment remains open
+        it.writeEndElement();
+        it.flush();
+        assertEquals("UNB+UNOA:3+S'", stream.toString());
     }
 }

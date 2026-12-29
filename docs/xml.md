@@ -28,6 +28,8 @@ EDIStreamWriter writer = outputFactory.createEDIStreamWriter(out);
 XMLStreamWriter xmlOut = outputFactory.createXMLStreamWriter(writer);
 ```
 
+To continue writing after a value is rejected, see [Error handling](errors.md#writing-exceptions-and-the-error-reporter).
+
 ## Namespaces
 
 Elements use the namespaces defined in `EDINamespaces`. The `INTERCHANGE` element always declares them. Set `XML_DECLARE_TRANSACTION_XMLNS` to also declare them on each `TRANSACTION` element. That is useful when you split the XML into one file per transaction and still need the namespaces.
