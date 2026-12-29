@@ -324,6 +324,11 @@ public abstract class EDIInputFactory extends PropertySupport {
      * </tr>
      * </table>
      *
+     * The <code>INTERCHANGE</code> element has the attributes <code>standard</code>
+     * and <code>version</code>. The components of the version are separated by
+     * dots, e.g. <code>UNOA.3</code>.
+     *
+     * <p>
      * Errors encountered in the EDI data will result in an XMLStreamException
      * with a message describing the error.
      *

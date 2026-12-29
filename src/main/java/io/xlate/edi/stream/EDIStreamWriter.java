@@ -172,9 +172,10 @@ public interface EDIStreamWriter extends AutoCloseable {
      *
      * <p>
      * Several interchanges may be written by starting another after
-     * {@link #endInterchange()}. The control schema remains in use. When it was
-     * selected using {@link #startInterchange(String, String...)}, the header of
-     * this interchange must have the same standard and version.
+     * {@link #endInterchange()}. A control schema set using
+     * {@link #setControlSchema(Schema)} remains in use. One selected using
+     * {@link #startInterchange(String, String...)} does not, and the control
+     * structure of this interchange is not validated.
      *
      * @return this EDI stream writer
      * @throws EDIStreamException
@@ -190,7 +191,8 @@ public interface EDIStreamWriter extends AutoCloseable {
      * Initialize this writer to begin writing an interchange that is validated
      * using the built-in control schema for the given standard and version. The
      * schema replaces any {@linkplain #setControlSchema(Schema) set previously}
-     * and remains in use for later interchanges until it is replaced.
+     * and is removed by {@link #endInterchange()}, so the standard and version must
+     * be given for each interchange.
      *
      * <p>
      * The version is given as it will be written in the interchange header:
@@ -228,7 +230,8 @@ public interface EDIStreamWriter extends AutoCloseable {
 
     /**
      * Completes an interchange and returns the writer to its initial state. Any
-     * data pending output will be {@linkplain #flush() flushed}.
+     * data pending output will be {@linkplain #flush() flushed}. A control schema
+     * selected using {@link #startInterchange(String, String...)} is removed.
      *
      * @return this EDI stream writer
      * @throws EDIStreamException

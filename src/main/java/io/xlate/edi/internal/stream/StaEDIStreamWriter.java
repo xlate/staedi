@@ -90,7 +90,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     private final StaEDIStreamLocation location;
     private Schema controlSchema;
     private Validator controlValidator;
-    /** Standard and version given for the control schema when an interchange was started, null if not given */
+    /** Standard and version given when the current interchange was started, null if not given */
     private String declaredStandard;
     private String[] declaredVersion;
     private boolean transactionSchemaAllowed = false;
@@ -445,11 +445,14 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     public EDIStreamWriter startInterchange(String standard, String... version) throws EDIStreamException {
         ensureInterchangeMayStart();
         setControlSchema(getControlSchema(standard, version));
-
         startInterchange();
         declaredStandard = standard;
         declaredVersion = version.clone();
         return this;
+    }
+
+    boolean isInterchangeStarted() {
+        return level > LEVEL_INITIAL;
     }
 
     private void ensureInterchangeMayStart() {
@@ -458,7 +461,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         ensureFalse(state != State.INITIAL && state != State.INTERCHANGE_END);
     }
 
-    /** Clear what remains of an earlier interchange. The schemas and the declared version stay in use. */
+    /** Clear what remains of an earlier interchange. The schemas stay in use. */
     private void resetInterchange() {
         state = State.INITIAL;
         dialect = null;
@@ -536,6 +539,12 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         // Usage requirements still pending can no longer be satisfied; report them before the level changes
         validate(validator -> validator.reportPendingUsage(this));
         level = LEVEL_INITIAL;
+
+        if (declaredStandard != null) {
+            // Selected for this interchange only, unlike a schema set by the application
+            setControlSchema(null);
+        }
+
         flush();
         return this;
     }

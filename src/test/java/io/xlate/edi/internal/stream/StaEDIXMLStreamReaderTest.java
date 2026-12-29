@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
+import javax.xml.namespace.QName;
 import javax.xml.namespace.NamespaceContext;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.stream.StreamFilter;
@@ -508,16 +509,37 @@ class StaEDIXMLStreamReaderTest {
             }
         };
 
-        runUnsupported.accept(() -> xmlReader.getAttributeValue("", ""));
-        runUnsupported.accept(() -> xmlReader.getAttributeName(0));
-        runUnsupported.accept(() -> xmlReader.getAttributeNamespace(0));
-        runUnsupported.accept(() -> xmlReader.getAttributeLocalName(0));
-        runUnsupported.accept(() -> xmlReader.getAttributePrefix(0));
-        runUnsupported.accept(() -> xmlReader.getAttributeType(0));
-        runUnsupported.accept(() -> xmlReader.getAttributeValue(0));
-        runUnsupported.accept(() -> xmlReader.isAttributeSpecified(0));
         runUnsupported.accept(xmlReader::getPITarget);
         runUnsupported.accept(xmlReader::getPIData);
+    }
+
+    @Test
+    void testInterchangeAttributes() throws Exception {
+        XMLStreamReader xmlReader = getXmlReader(DUMMY_X12);
+        assertEquals(XMLStreamConstants.START_DOCUMENT, xmlReader.getEventType());
+        assertEquals(0, xmlReader.getAttributeCount());
+        assertThrows(IllegalStateException.class, () -> xmlReader.getAttributeValue(null, "standard"));
+
+        assertEquals(XMLStreamConstants.START_ELEMENT, xmlReader.next());
+        assertEquals("INTERCHANGE", xmlReader.getLocalName());
+        assertEquals(2, xmlReader.getAttributeCount());
+        assertEquals("standard", xmlReader.getAttributeLocalName(0));
+        assertEquals("X12", xmlReader.getAttributeValue(0));
+        assertEquals(new QName("version"), xmlReader.getAttributeName(1));
+        assertEquals("", xmlReader.getAttributeNamespace(1));
+        assertEquals("", xmlReader.getAttributePrefix(1));
+        assertEquals("CDATA", xmlReader.getAttributeType(1));
+        assertTrue(xmlReader.isAttributeSpecified(1));
+        assertEquals(xmlReader.getAttributeValue(1), xmlReader.getAttributeValue(null, "version"));
+        assertEquals(xmlReader.getAttributeValue(1), xmlReader.getAttributeValue("", "version"));
+        assertNull(xmlReader.getAttributeValue("urn:other", "version"));
+        assertNull(xmlReader.getAttributeValue(null, "other"));
+        assertThrows(IndexOutOfBoundsException.class, () -> xmlReader.getAttributeValue(2));
+
+        assertEquals(XMLStreamConstants.START_ELEMENT, xmlReader.next());
+        assertEquals("ISA", xmlReader.getLocalName());
+        assertEquals(0, xmlReader.getAttributeCount());
+        assertNull(xmlReader.getAttributeValue(null, "standard"));
     }
 
     @Test

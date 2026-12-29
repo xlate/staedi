@@ -123,6 +123,13 @@ public abstract class EDIOutputFactory extends PropertySupport {
      * critical and must align with the structure of the intended EDI output to
      * be written via the given EDI writer.
      *
+     * <p>
+     * The <code>INTERCHANGE</code> element starts and ends the interchange. Its
+     * optional <code>standard</code> and <code>version</code> attributes select
+     * the built-in control schema. They are ignored when a control schema was
+     * set on the EDI writer. The components of the version are separated by dots, e.g.
+     * <code>UNOA.3</code>.
+     *
      * @param writer
      *            the writer used to generate EDI output using the XML writer
      * @return a new {@link XMLStreamWriter}

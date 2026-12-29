@@ -51,6 +51,8 @@ final class StaEDIXMLStreamReader implements XMLStreamReader {
     private static final Logger LOGGER = Logger.getLogger(StaEDIXMLStreamReader.class.getName());
     private static final QName DUMMY_QNAME = new QName("DUMMY");
     private static final QName INTERCHANGE = new QName(EDINamespaces.LOOPS, "INTERCHANGE", prefixOf(EDINamespaces.LOOPS));
+    private static final List<String> INTERCHANGE_ATTRIBUTES = Arrays.asList(StaEDIXMLStreamWriter.ATTRIBUTE_STANDARD,
+                                                                             StaEDIXMLStreamWriter.ATTRIBUTE_VERSION);
     private static final QName TRANSACTION = new QName(EDINamespaces.LOOPS, ProxyEventHandler.LOOP_CODE_TRANSACTION, prefixOf(EDINamespaces.LOOPS));
 
     /* test visible */ final EDIStreamReader ediReader;
@@ -72,6 +74,7 @@ final class StaEDIXMLStreamReader implements XMLStreamReader {
     private int currentEvent = -1;
     private QName currentElement;
 
+    private List<String> interchangeAttributes = Collections.emptyList();
     private NamespaceContext namespaceContext;
     private String compositeCode = null;
 
@@ -206,6 +209,7 @@ final class StaEDIXMLStreamReader implements XMLStreamReader {
         case START_INTERCHANGE:
             enqueueEvent(START_DOCUMENT, DUMMY_QNAME, false);
             enqueueEvent(START_ELEMENT, INTERCHANGE, true);
+            interchangeAttributes = Arrays.asList(ediReader.getStandard(), String.join(".", ediReader.getVersion()));
             namespaceContext = new DocumentNamespaceContext();
             break;
 
@@ -457,49 +461,61 @@ final class StaEDIXMLStreamReader implements XMLStreamReader {
         return false;
     }
 
+    /** Only the INTERCHANGE element has attributes */
+    private List<String> attributeNames() {
+        if (!isStartElement()) {
+            throw new IllegalStateException("Attributes only available for START_ELEMENT");
+        }
+        return INTERCHANGE.equals(currentElement) ? INTERCHANGE_ATTRIBUTES : Collections.emptyList();
+    }
+
     @Override
     public String getAttributeValue(String namespaceURI, String localName) {
-        throw new UnsupportedOperationException();
+        int index = attributeNames().indexOf(localName);
+        boolean found = index >= 0 && (namespaceURI == null || namespaceURI.isEmpty());
+        return found ? interchangeAttributes.get(index) : null;
     }
 
     @Override
     public int getAttributeCount() {
-        return 0;
+        return isStartElement() ? attributeNames().size() : 0;
     }
 
     @Override
     public QName getAttributeName(int index) {
-        throw new UnsupportedOperationException();
+        return new QName(getAttributeLocalName(index));
     }
 
     @Override
     public String getAttributeNamespace(int index) {
-        throw new UnsupportedOperationException();
+        return getAttributeName(index).getNamespaceURI();
     }
 
     @Override
     public String getAttributeLocalName(int index) {
-        throw new UnsupportedOperationException();
+        return attributeNames().get(index);
     }
 
     @Override
     public String getAttributePrefix(int index) {
-        throw new UnsupportedOperationException();
+        return getAttributeName(index).getPrefix();
     }
 
     @Override
     public String getAttributeType(int index) {
-        throw new UnsupportedOperationException();
+        attributeNames().get(index); // Validates the state and index
+        return "CDATA";
     }
 
     @Override
     public String getAttributeValue(int index) {
-        throw new UnsupportedOperationException();
+        return getAttributeValue(null, getAttributeLocalName(index));
     }
 
     @Override
     public boolean isAttributeSpecified(int index) {
-        throw new UnsupportedOperationException();
+        attributeNames().get(index); // Validates the state and index
+        return true;
     }
 
     @Override

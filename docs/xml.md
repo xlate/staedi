@@ -28,7 +28,31 @@ EDIStreamWriter writer = outputFactory.createEDIStreamWriter(out);
 XMLStreamWriter xmlOut = outputFactory.createXMLStreamWriter(writer);
 ```
 
+The `INTERCHANGE` element starts and ends the interchange. Give it `standard` and `version` attributes to validate the envelope using the bundled control schema, as described in [The `INTERCHANGE` element](#the-interchange-element).
+
 To continue writing after a value is rejected, see [Error handling](errors.md#writing-exceptions-and-the-error-reporter).
+
+## The `INTERCHANGE` element
+
+The reader adds the standard and version of the interchange to the `INTERCHANGE` element. They are the values from the interchange header, and a version with several components is separated by dots:
+
+```xml
+<l:INTERCHANGE standard="EDIFACT" version="UNOA.3" xmlns:l="urn:xlate.io:staedi:names:loops">
+```
+
+| Standard | Version | Example |
+|----------|---------|---------|
+| `X12` | `ISA12` | `00501` |
+| `EDIFACT` | The components of `UNB01` | `UNOA.3` or `UNOA.4...02` |
+| `TRADACOMS` | The components of `STX01` | `ANA.1` |
+
+The writer uses the attributes in the same way as `startInterchange(standard, version...)` of `EDIStreamWriter`. See [Writing EDI](writing.md). There are some differences:
+
+- The attributes are optional, but must be given together. Without them, the interchange starts as it does with `startInterchange()`.
+- If you set a control schema using `setControlSchema`, it is used for every interchange and the attributes are ignored.
+- If you started the interchange using the `EDIStreamWriter`, the element and its attributes have no effect. End the interchange with `endInterchange()` or `writeEndDocument()`.
+
+Other attributes are not supported.
 
 ## Namespaces
 
