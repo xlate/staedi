@@ -82,6 +82,8 @@ public class Validator {
     private final boolean formatElements;
     private final boolean trimDiscriminatorValues;
     private boolean initial = true;
+    /** True when the end has been validated and no segment was received since then */
+    private boolean ended = false;
 
     final UsageNode root;
     final UsageNode implRoot;
@@ -265,6 +267,7 @@ public class Validator {
         carriedUsageErrors = 0;
         elementErrors.clear();
         initial = true;
+        ended = false;
     }
 
     void clearElements() {
@@ -469,6 +472,7 @@ public class Validator {
 
     public void validateSegment(ValidationEventHandler handler, CharSequence tag) {
         initial = false;
+        ended = false;
         segmentExpected = true;
         implSegmentSelected = false;
         clearElements();
@@ -951,6 +955,43 @@ public class Validator {
      */
     public void reportPendingUsage(ValidationEventHandler handler) {
         handleMissingMandatory(handler);
+    }
+
+    /**
+     * Report the segments still required following the last segment received, e.g. the
+     * trailer. Call when the structure is ended by the application rather than by a segment.
+     * They are reported once, unless another segment is received.
+     *
+     * @param handler validation handler
+     */
+    public void validateEnd(ValidationEventHandler handler) {
+        if (!ended) {
+            checkRemainingUsage();
+            initial = false; // To be reset, also when no segment was received
+            ended = true;
+        }
+
+        handleMissingMandatory(handler);
+    }
+
+    private void checkRemainingUsage() {
+        int remainingDepth = this.depth;
+        cursor.standard = correctSegment;
+        cursor.impl = implNode;
+
+        while (remainingDepth > 0) {
+            checkMinimumUsage(cursor.standard);
+            UsageNode nextImpl = getNextImplementationNode(cursor.impl, cursor.standard.getReferencedType());
+
+            if (cursor.hasNextSibling()) {
+                cursor.next(nextImpl);
+            } else {
+                if (remainingDepth > 1) {
+                    cursor.nagivateUp(remainingDepth);
+                }
+                remainingDepth--;
+            }
+        }
     }
 
     private void handleMissingMandatory(ValidationEventHandler handler) {

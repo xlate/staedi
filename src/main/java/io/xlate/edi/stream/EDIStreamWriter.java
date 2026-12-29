@@ -233,6 +233,13 @@ public interface EDIStreamWriter extends AutoCloseable {
      * data pending output will be {@linkplain #flush() flushed}. A control schema
      * selected using {@link #startInterchange(String, String...)} is removed.
      *
+     * <p>
+     * When a control schema is in use, segments that are still required are
+     * reported as missing, such as the interchange trailer. An
+     * {@link EDIValidationException} thrown for them leaves the interchange open.
+     * Either write the missing segments, or call this method again to end the
+     * interchange without them.
+     *
      * @return this EDI stream writer
      * @throws EDIStreamException
      *             if an error occurs

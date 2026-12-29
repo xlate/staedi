@@ -67,6 +67,8 @@ A value that depends on a version not known when it was written, such as X12 `GS
 
 When an implementation schema uses a discriminator, the implementation's rules for the elements before it are checked while the discriminator is written. The exception then has the location of the earlier element, and the discriminator is the element that remains open. The discriminator is not written, unless its text was given to `writeElementData` without `FORMAT_ELEMENTS` enabled.
 
+`endInterchange()` reports segments that are still required by the schemas in use, such as a missing `IEA` or `UNZ`. The error is `MANDATORY_SEGMENT_MISSING`, or for the rules of an implementation schema `IMPLEMENTATION_SEGMENT_BELOW_MINIMUM_USE` or `IMPLEMENTATION_LOOP_OCCURS_UNDER_MINIMUM_TIMES`. If the exception is thrown, the interchange remains open. Either write the missing segments, or call `endInterchange()` again to end it without them.
+
 The XML writer throws an `XMLStreamException` with the `EDIValidationException` as its cause. The same rule applies: an element, component, or segment rejected by `writeEndElement()` or `writeEmptyElement()` remains open. To continue writing, call `writeEndElement()` again. If `writeStartElement()` throws because an element skipped before it is required, call `writeStartElement()` again.
 
 To handle writer problems without exceptions, register an `EDIOutputErrorReporter` with the factory. Errors reported this way are not thrown:
