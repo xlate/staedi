@@ -263,22 +263,27 @@ class DiscriminatorPrecedingElementsTest {
         Schema schema = segments(segment("A", any(1), any(2), composite), segment("B", any(1), any(2)));
         EDIStreamWriter writer = writer(schema, new ByteArrayOutputStream(), false, true);
 
-        writeRepeatedComposite(writer, "Y", "A");
+        writeRepeatedComposite(writer, "Y", "Y", "A");
         assertEquals(Collections.emptyList(), errors);
 
-        writeRepeatedComposite(writer, "", "A");
+        // Required in each repetition
+        writeRepeatedComposite(writer, "Y", "", "A");
+        assertEquals(Collections.singletonList("NM13-2 REQUIRED_DATA_ELEMENT_MISSING"), errors);
+        errors.clear();
+
+        writeRepeatedComposite(writer, "", "Y", "A");
         assertEquals(Collections.singletonList("NM13-2 REQUIRED_DATA_ELEMENT_MISSING"), errors);
         errors.clear();
 
         // Reported for each repetition
-        writeRepeatedComposite(writer, "Y", "B");
+        writeRepeatedComposite(writer, "Y", "Y", "B");
         assertEquals(Collections.nCopies(2, "NM13 IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT"), errors);
     }
 
-    static void writeRepeatedComposite(EDIStreamWriter writer, String lastComponent, String discriminator) throws Exception {
+    static void writeRepeatedComposite(EDIStreamWriter writer, String component1, String component2, String discriminator) throws Exception {
         writer.writeStartSegment("NM1").writeElement("XX").writeEmptyElement();
-        writer.writeStartElement().writeComponent("C1").writeComponent("Y").endElement();
-        writer.writeRepeatElement().writeComponent("C2").writeComponent(lastComponent).endElement();
+        writer.writeStartElement().writeComponent("C1").writeComponent(component1).endElement();
+        writer.writeRepeatElement().writeComponent("C2").writeComponent(component2).endElement();
         writer.writeElement(discriminator).writeElement("XX").writeEndSegment();
     }
 

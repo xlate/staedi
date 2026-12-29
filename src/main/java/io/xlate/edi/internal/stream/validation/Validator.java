@@ -1071,15 +1071,16 @@ public class Validator {
         revalidationQueue.clear();
         // Errors of the current element have been handled and do not apply to those received earlier
         elementErrors.clear();
-        countReceivedElements(received, implSeg);
 
         for (int i = 0; i <= last; i++) {
             final RevalidationNode entry = received.get(i);
             final UsageNode topLevel = entry.getTopLevelElement();
+            final UsageNode implTopLevel = implSeg.getChild(topLevel.getIndex());
 
-            entry.impl = getImplElement(implSeg, entry);
+            entry.impl = entry.isComponent() ? getImplComponent(implTopLevel, entry) : implTopLevel;
+            countReceivedElement(received, i, implTopLevel);
 
-            if (entry.isComponent() && implSeg.getChild(topLevel.getIndex()) == null) {
+            if (entry.isComponent() && implTopLevel == null) {
                 reportUnusedComposite(received, i, handler);
             } else {
                 // The discriminator is the last element received
@@ -1088,7 +1089,7 @@ public class Validator {
 
             // The current element may still be repeated
             if (topLevel != currentTopLevel && isLastRepetition(received, i)) {
-                validateImplRepetitions(null, implSeg.getChild(topLevel.getIndex()));
+                validateImplRepetitions(null, implTopLevel);
             }
 
             handleRevalidatedElementErrors(entry, elementErrors, handler);
@@ -1133,33 +1134,22 @@ public class Validator {
         }
     }
 
-    /** Count the use of the implementation's elements that could not be counted as they were received */
-    static void countReceivedElements(List<RevalidationNode> received, UsageNode implSeg) {
-        for (int i = 0; i < received.size(); i++) {
-            final RevalidationNode entry = received.get(i);
-            final UsageNode implTopLevel = implSeg.getChild(entry.getTopLevelElement().getIndex());
-
-            if (implTopLevel != null && entry.isComponent() && isFirstComponent(received, i)) {
-                implTopLevel.incrementUsage();
-                implTopLevel.resetChildren();
-            }
-
-            final UsageNode impl = getImplElement(implSeg, entry);
-
-            if (impl != null && entry.data != null) {
-                impl.incrementUsage();
-            }
-        }
+    static UsageNode getImplComponent(UsageNode implComposite, RevalidationNode entry) {
+        return implComposite != null ? implComposite.getChild(entry.standard.getIndex()) : null;
     }
 
-    static UsageNode getImplElement(UsageNode implSeg, RevalidationNode entry) {
-        final UsageNode implTopLevel = implSeg.getChild(entry.getTopLevelElement().getIndex());
+    /** Count the use of the implementation's element, which could not be counted when it was received */
+    static void countReceivedElement(List<RevalidationNode> received, int index, UsageNode implTopLevel) {
+        final RevalidationNode entry = received.get(index);
 
-        if (entry.isComponent() && implTopLevel != null) {
-            return implTopLevel.getChild(entry.standard.getIndex());
+        if (entry.isComponent() && implTopLevel != null && isFirstComponent(received, index)) {
+            implTopLevel.incrementUsage();
+            implTopLevel.resetChildren();
         }
 
-        return implTopLevel;
+        if (entry.impl != null && entry.data != null) {
+            entry.impl.incrementUsage();
+        }
     }
 
     boolean isMatch(PolymorphicImplementation implType, StreamEvent currentEvent) {
