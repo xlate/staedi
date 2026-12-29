@@ -22,7 +22,9 @@ Give the version as you write it in the interchange header:
 
 An `EDIStreamException` is thrown if there is no control schema for the version, or if the header you write has a different standard or version. In the second case, none of the interchange is written to the output. If the version is different, the interchange cannot be continued.
 
-To use your own control schema, or to start the interchange using `XMLStreamWriter`, set the schema on the `EDIStreamWriter` before starting the interchange. A bundled schema may be looked up by standard and version:
+To give the standard and version when using `XMLStreamWriter`, see [XML](xml.md#the-interchange-element).
+
+To use your own control schema, set the schema on the `EDIStreamWriter` before starting the interchange. A bundled schema may be looked up by standard and version:
 
 ```java
 SchemaFactory schemaFactory = SchemaFactory.newFactory();

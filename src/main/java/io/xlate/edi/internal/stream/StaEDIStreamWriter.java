@@ -93,6 +93,8 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     /** Standard and version given for the control schema when an interchange was started, null if not given */
     private String declaredStandard;
     private String[] declaredVersion;
+    /** True when the control schema was selected by the declared version, rather than set by the application */
+    private boolean controlSchemaDeclared = false;
     private boolean transactionSchemaAllowed = false;
     private boolean transaction = false;
     private Schema transactionSchema;
@@ -287,6 +289,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
         this.controlSchema = controlSchema;
         this.declaredStandard = null;
         this.declaredVersion = null;
+        this.controlSchemaDeclared = false;
         controlValidator = Validator.forSchema(controlSchema, null, this);
 
         if (controlValidator != null) {
@@ -445,7 +448,28 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     public EDIStreamWriter startInterchange(String standard, String... version) throws EDIStreamException {
         ensureInterchangeMayStart();
         setControlSchema(getControlSchema(standard, version));
+        controlSchemaDeclared = true;
 
+        return startDeclaredInterchange(standard, version);
+    }
+
+    /**
+     * Start an interchange with the given standard and version, using the
+     * built-in control schema unless the application has set one.
+     */
+    void startInterchangeWithDefaultSchema(String standard, String... version) throws EDIStreamException {
+        if (controlSchema == null || controlSchemaDeclared) {
+            startInterchange(standard, version);
+        } else {
+            startDeclaredInterchange(standard, version);
+        }
+    }
+
+    boolean isInterchangeStarted() {
+        return level > LEVEL_INITIAL;
+    }
+
+    private EDIStreamWriter startDeclaredInterchange(String standard, String[] version) {
         startInterchange();
         declaredStandard = standard;
         declaredVersion = version.clone();

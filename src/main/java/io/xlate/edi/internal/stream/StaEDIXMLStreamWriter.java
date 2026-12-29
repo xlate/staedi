@@ -21,6 +21,9 @@ import io.xlate.edi.stream.EDIValidationException;
 final class StaEDIXMLStreamWriter implements XMLStreamWriter {
 
     private static final QName INTERCHANGE = new QName(EDINamespaces.LOOPS, "INTERCHANGE");
+    static final String ATTRIBUTE_STANDARD = "standard";
+    static final String ATTRIBUTE_VERSION = "version";
+    static final String MSG_INCOMPLETE_ATTRIBUTES = "The INTERCHANGE element requires both the standard and version attributes, or neither";
 
     static final String MSG_INVALID_COMPONENT_NAME = "Invalid component element name or position not given: %s";
     static final String MSG_INVALID_COMPONENT_POSITION = "Invalid/non-numeric component element position: %s";
@@ -33,6 +36,13 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
     private QName previousElement;
     int lastElementPosition;
     int lastComponentPosition;
+
+    /** The INTERCHANGE element is started, but its attributes may still be written */
+    private boolean interchangePending = false;
+    /** False when the application started the interchange using the EDI writer */
+    private boolean interchangeStarted = false;
+    private String interchangeStandard;
+    private String interchangeVersion;
 
     private NamespaceContext namespaceContext;
     private final Deque<Map<String, String>> namespaceStack = new ArrayDeque<>();
@@ -85,7 +95,50 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
         return position;
     }
 
+    /** Start the interchange once all attributes of the INTERCHANGE element are known */
+    void startPendingInterchange() throws XMLStreamException {
+        if (!interchangePending) {
+            return;
+        }
+
+        final boolean start = !isInterchangeStarted();
+
+        if (start) {
+            startInterchange();
+        }
+
+        interchangeStarted = start;
+        interchangePending = false;
+    }
+
+    private boolean isInterchangeStarted() {
+        return ediWriter instanceof StaEDIStreamWriter && ((StaEDIStreamWriter) ediWriter).isInterchangeStarted();
+    }
+
+    private void startInterchange() throws XMLStreamException {
+        if (interchangeStandard == null && interchangeVersion == null) {
+            execute(ediWriter::startInterchange);
+        } else if (interchangeStandard == null || interchangeVersion == null) {
+            throw new XMLStreamException(MSG_INCOMPLETE_ATTRIBUTES);
+        } else {
+            execute(() -> startInterchange(interchangeStandard, interchangeVersion.split("\\.")));
+        }
+    }
+
+    /** A control schema set by the application is not replaced */
+    private void startInterchange(String standard, String[] version) throws EDIStreamException {
+        if (ediWriter instanceof StaEDIStreamWriter) {
+            ((StaEDIStreamWriter) ediWriter).startInterchangeWithDefaultSchema(standard, version);
+        } else if (ediWriter.getControlSchema() == null) {
+            ediWriter.startInterchange(standard, version);
+        } else {
+            ediWriter.startInterchange();
+        }
+    }
+
     void writeStart(QName name) throws XMLStreamException {
+        startPendingInterchange();
+
         switch (name.getNamespaceURI()) {
         case EDINamespaces.COMPOSITES:
             lastComponentPosition = 0;
@@ -99,7 +152,12 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
             }
             break;
         case EDINamespaces.LOOPS:
-            // Loops are implicit when writing
+            // Other loops are implicit when writing
+            if (INTERCHANGE.equals(name)) {
+                interchangePending = true;
+                interchangeStandard = null;
+                interchangeVersion = null;
+            }
             elementStack.push(name);
             break;
         case EDINamespaces.SEGMENTS:
@@ -169,6 +227,7 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
     }
 
     void writeEnd() throws XMLStreamException {
+        startPendingInterchange();
         QName name = elementStack.remove();
 
         try {
@@ -197,7 +256,11 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
             }
             break;
         case EDINamespaces.LOOPS:
-            // Loops are implicit when writing
+            // Other loops are implicit when writing
+            if (interchangeStarted && INTERCHANGE.equals(name)) {
+                execute(ediWriter::endInterchange);
+                interchangeStarted = false;
+            }
             break;
         case EDINamespaces.SEGMENTS:
             previousElement = null;
@@ -271,7 +334,14 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
 
     @Override
     public void writeEndDocument() throws XMLStreamException {
-        execute(ediWriter::endInterchange);
+        while (!elementStack.isEmpty()) {
+            writeEnd();
+        }
+
+        if (isInterchangeStarted()) {
+            // Started by the application using the EDI writer
+            execute(ediWriter::endInterchange);
+        }
     }
 
     @Override
@@ -286,7 +356,13 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
 
     @Override
     public void writeAttribute(String localName, String value) throws XMLStreamException {
-        throw new UnsupportedOperationException();
+        if (interchangePending && ATTRIBUTE_STANDARD.equals(localName)) {
+            interchangeStandard = value;
+        } else if (interchangePending && ATTRIBUTE_VERSION.equals(localName)) {
+            interchangeVersion = value;
+        } else {
+            throw new UnsupportedOperationException();
+        }
     }
 
     @Override
@@ -295,12 +371,15 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
                                String localName,
                                String value)
             throws XMLStreamException {
-        throw new UnsupportedOperationException();
+        writeAttribute(namespaceURI, localName, value);
     }
 
     @Override
     public void writeAttribute(String namespaceURI, String localName, String value) throws XMLStreamException {
-        throw new UnsupportedOperationException();
+        if (namespaceURI != null && !namespaceURI.isEmpty()) {
+            throw new UnsupportedOperationException();
+        }
+        writeAttribute(localName, value);
     }
 
     @Override
@@ -345,7 +424,7 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
 
     @Override
     public void writeStartDocument() throws XMLStreamException {
-        execute(ediWriter::startInterchange);
+        // No operation - the interchange is started by the INTERCHANGE element
     }
 
     @Override
