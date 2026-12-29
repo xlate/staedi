@@ -965,8 +965,9 @@ public class Validator {
      * @param handler validation handler
      */
     public void validateEnd(ValidationEventHandler handler) {
-        if (!initial && !ended) {
+        if (!ended) {
             checkRemainingUsage();
+            initial = false; // To be reset, also when no segment was received
             ended = true;
         }
 

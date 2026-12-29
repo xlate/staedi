@@ -1217,7 +1217,8 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
             transactionValidator.validateEnd(this);
         }
 
-        if (controlValidator != null) {
+        // Nothing is required when no segment was written
+        if (controlValidator != null && state != State.INITIAL) {
             controlValidator.validateEnd(this);
         }
 

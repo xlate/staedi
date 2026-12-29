@@ -133,6 +133,28 @@ class InterchangeEndValidationTest {
                      errors);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testTransactionWithHeaderOnly(boolean implementation) throws Exception {
+        EDIStreamWriter writer = reportingWriter();
+        writer.setTransactionSchema(transactionSchema(implementation));
+        unb(writer);
+        unh(writer);
+        writer.endInterchange();
+
+        List<String> expected = new ArrayList<>();
+        expected.add("BGM MANDATORY_SEGMENT_MISSING");
+        if (implementation) {
+            expected.add("BGM IMPLEMENTATION_SEGMENT_BELOW_MINIMUM_USE");
+            expected.add("DTM IMPLEMENTATION_SEGMENT_BELOW_MINIMUM_USE");
+        } else {
+            expected.add("DTM MANDATORY_SEGMENT_MISSING");
+        }
+        expected.add("UNT MANDATORY_SEGMENT_MISSING");
+        expected.add("UNZ MANDATORY_SEGMENT_MISSING");
+        assertEquals(expected, errors);
+    }
+
     @Test
     void testExceptionThrownOnce() throws Exception {
         EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
