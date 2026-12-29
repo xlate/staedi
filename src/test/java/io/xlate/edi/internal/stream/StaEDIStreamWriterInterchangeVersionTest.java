@@ -422,6 +422,65 @@ class StaEDIStreamWriterInterchangeVersionTest {
         assertTrue(stream.toString().contains("*00502*"), stream::toString);
     }
 
+    static Schema transactionSchema() throws Exception {
+        return SchemaFactory.newFactory()
+                .createSchema(new ByteArrayInputStream(MESSAGE_SCHEMA.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    static void isaBgmIea(EDIStreamWriter writer) throws EDIStreamException {
+        isa(writer, "SENDER         ", "00501");
+        write(writer, "GS", "FA", "SENDER", "RECEIVER", "20200301", "1430", "1", "X", "005010");
+        write(writer, "ST", "997", "0001");
+        write(writer, "BGM", "38");
+        write(writer, "SE", "3", "0001");
+        write(writer, "GE", "1", "1");
+        write(writer, "IEA", "1", "000000001");
+        writer.endInterchange();
+    }
+
+    @Test
+    void testTransactionSchemaUsedAfterControlSchemaReplaced() throws Exception {
+        reportErrors();
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.setControlSchema(controlSchema(Standards.EDIFACT, "UNOA", "3"));
+        writer.setTransactionSchema(transactionSchema());
+        writer.startInterchange();
+        unb(writer, "UNOA", "3");
+        message(writer);
+        assertEquals(Collections.singletonList("BGM1 DATA_ELEMENT_TOO_LONG 380"), errors);
+        errors.clear();
+
+        writer.setControlSchema(controlSchema(Standards.X12, "00501"));
+        writer.startInterchange();
+        isaBgmIea(writer);
+        assertEquals(Collections.emptyList(), errors);
+    }
+
+    @Test
+    void testTransactionSchemaSetBeforeControlSchema() throws Exception {
+        reportErrors();
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.setTransactionSchema(transactionSchema());
+        writer.setControlSchema(controlSchema(Standards.X12, "00501"));
+        writer.startInterchange();
+        isaBgmIea(writer);
+        assertEquals(Collections.emptyList(), errors);
+    }
+
+    @Test
+    void testControlValuesClearedWhenSchemaRemoved() throws Exception {
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        writer.startInterchange(Standards.X12, "00501");
+        isaGroupIea(writer);
+        assertEquals("000000001", writer.getLocation().getControlReference());
+
+        writer.setControlSchema(null);
+        writer.startInterchange();
+        isa(writer, "SENDER         ", "00501");
+        assertNull(writer.getLocation().getControlReference());
+        assertEquals(-1, writer.getLocation().getControlCount());
+    }
+
     @Test
     void testInterchangeNotStartedAfterMissingTrailer() throws Exception {
         EDIStreamWriter writer = factory.createEDIStreamWriter(stream);

@@ -291,7 +291,13 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
 
         if (controlValidator != null) {
             controlValidator.setControlLocation(location);
+        } else {
+            // Nothing will replace the values of an earlier interchange
+            location.setControls(new int[] { -1, -1, -1 }, StaEDIStreamLocation.NO_REFERENCES);
         }
+
+        // Depends on the control schema to recognize the end of a transaction
+        transactionValidator = Validator.forSchema(transactionSchema, controlSchema, this);
     }
 
     @Override
@@ -439,11 +445,6 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     public EDIStreamWriter startInterchange(String standard, String... version) throws EDIStreamException {
         ensureInterchangeMayStart();
         setControlSchema(getControlSchema(standard, version));
-
-        if (transactionSchema != null) {
-            // Created before the control schema was known
-            transactionValidator = Validator.forSchema(transactionSchema, controlSchema, this);
-        }
 
         startInterchange();
         declaredStandard = standard;
