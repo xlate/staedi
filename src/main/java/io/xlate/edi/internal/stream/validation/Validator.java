@@ -194,8 +194,7 @@ public class Validator {
         }
 
         boolean isSameOccurrence(RevalidationNode other) {
-            return other != null
-                    && location.getElementPosition() == other.location.getElementPosition()
+            return location.getElementPosition() == other.location.getElementPosition()
                     && location.getElementOccurrence() == other.location.getElementOccurrence();
         }
 
@@ -1068,7 +1067,6 @@ public class Validator {
         final int last = received.size() - 1;
         final boolean discriminated = ((PolymorphicImplementation) candidate.getLink()).getDiscriminator() != null;
         final UsageNode currentTopLevel = this.isComposite() ? this.composite : this.element;
-        RevalidationNode previous = null;
 
         revalidationQueue.clear();
         // Errors of the current element have been handled and do not apply to those received earlier
@@ -1078,77 +1076,79 @@ public class Validator {
         for (int i = 0; i <= last; i++) {
             final RevalidationNode entry = received.get(i);
             final UsageNode topLevel = entry.getTopLevelElement();
-            final UsageNode implTopLevel = implSeg.getChild(topLevel.getIndex());
 
             entry.impl = getImplElement(implSeg, entry);
 
-            if (entry.isComponent() && implTopLevel == null) {
-                if (entry.data != null && !entry.isSameOccurrence(previous)) {
-                    reportUnusedComposite(entry, handler);
-                }
+            if (entry.isComponent() && implSeg.getChild(topLevel.getIndex()) == null) {
+                reportUnusedComposite(received, i, handler);
             } else {
-                // The discriminator is the last element received, and is known to have a valid value
-                validateReceivedElement(dialect, entry, discriminated && i == last && entry.standard == this.element);
+                // The discriminator is the last element received
+                validateReceivedElement(dialect, entry, discriminated && i == last);
             }
 
-            if (topLevel != currentTopLevel && (i == last || topLevel != received.get(i + 1).getTopLevelElement())) {
-                // There are no more repetitions. The current element may still be repeated.
-                validateImplRepetitions(null, implTopLevel);
+            // The current element may still be repeated
+            if (topLevel != currentTopLevel && isLastRepetition(received, i)) {
+                validateImplRepetitions(null, implSeg.getChild(topLevel.getIndex()));
             }
 
             handleRevalidatedElementErrors(entry, elementErrors, handler);
-
-            if (entry.data != null) {
-                previous = entry;
-
-                if (!entry.validated) {
-                    revalidationQueue.add(entry); // Until the version is known
-                }
-            }
         }
+
+        // These values are validated once the version is known
+        received.removeIf(entry -> entry.validated || entry.data == null);
+        revalidationQueue.addAll(received);
     }
 
     void validateReceivedElement(Dialect dialect, RevalidationNode entry, boolean isDiscriminator) {
         if (entry.data == null) {
             validateDataElementRequirement(null, entry.standard, entry.impl, entry.location);
         } else if (validateImplUnusedElementBlank(entry.standard, entry.impl, true)
-                && entry.validated && !entry.rejected && !isDiscriminator) {
+                && entry.validated && !entry.rejected
+                && !isDiscriminator) { // Known to have a valid value
             validateImplElementValue(dialect, entry.standard, entry.impl, entry.data);
         }
     }
 
+    static boolean isFirstComponent(List<RevalidationNode> received, int index) {
+        return index == 0 || !received.get(index).isSameOccurrence(received.get(index - 1));
+    }
+
+    static boolean isLastRepetition(List<RevalidationNode> received, int index) {
+        return index == received.size() - 1
+                || received.get(index).getTopLevelElement() != received.get(index + 1).getTopLevelElement();
+    }
+
     /** Report the composite once, rather than each of its components */
-    static void reportUnusedComposite(RevalidationNode component, ValidationEventHandler handler) {
-        handler.elementError(IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT.getCategory(),
-                             IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT,
-                             component.getTopLevelElement().getLink(),
-                             "",
-                             component.location.getElementPosition(),
-                             -1,
-                             component.location.getElementOccurrence());
+    static void reportUnusedComposite(List<RevalidationNode> received, int index, ValidationEventHandler handler) {
+        if (isFirstComponent(received, index)) {
+            final RevalidationNode component = received.get(index);
+
+            handler.elementError(IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT.getCategory(),
+                                 IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT,
+                                 component.getTopLevelElement().getLink(),
+                                 "",
+                                 component.location.getElementPosition(),
+                                 -1,
+                                 component.location.getElementOccurrence());
+        }
     }
 
     /** Count the use of the implementation's elements that could not be counted as they were received */
     static void countReceivedElements(List<RevalidationNode> received, UsageNode implSeg) {
-        RevalidationNode previous = null;
+        for (int i = 0; i < received.size(); i++) {
+            final RevalidationNode entry = received.get(i);
+            final UsageNode implTopLevel = implSeg.getChild(entry.getTopLevelElement().getIndex());
 
-        for (RevalidationNode entry : received) {
-            if (entry.isComponent() && !entry.isSameOccurrence(previous)) {
-                final UsageNode implComposite = implSeg.getChild(entry.getTopLevelElement().getIndex());
-
-                if (implComposite != null) {
-                    implComposite.incrementUsage();
-                    implComposite.resetChildren();
-                }
+            if (implTopLevel != null && entry.isComponent() && isFirstComponent(received, i)) {
+                implTopLevel.incrementUsage();
+                implTopLevel.resetChildren();
             }
 
             final UsageNode impl = getImplElement(implSeg, entry);
 
-            if (entry.data != null && impl != null) {
+            if (impl != null && entry.data != null) {
                 impl.incrementUsage();
             }
-
-            previous = entry;
         }
     }
 

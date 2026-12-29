@@ -37,7 +37,7 @@ class DiscriminatorPrecedingElementsTest {
             + "<elementType name='E1' base='string' minLength='2' maxLength='3'/>"
             + "<elementType name='E2' base='identifier' maxLength='1'/>"
             + "<elementType name='E3' base='identifier' maxLength='2'/>"
-            + "<elementType name='E4' base='string' maxLength='3'><version minVersion='005010' maxLength='1'/></elementType>"
+            + "<elementType name='E4' base='identifier' maxLength='2'><version minVersion='D.96A' maxLength='1'/></elementType>"
             + "<compositeType name='C1'><sequence><element type='E3'/><element type='E2'/></sequence></compositeType>"
             + "<segmentType name='BHT'><sequence><element type='E1'/></sequence></segmentType>"
             + "<segmentType name='NM1'><sequence>"
@@ -91,24 +91,22 @@ class DiscriminatorPrecedingElementsTest {
     }
 
     List<String> read(Schema schema, String segments) throws Exception {
-        return read(schema, segments, "*005010");
-    }
-
-    List<String> read(Schema schema, String segments, String version) throws Exception {
         int count = segments.length() - segments.replace("~", "").length() + 2;
         String edi = "ISA*00*          *00*          *ZZ*SENDER         *ZZ*RECEIVER       *200301*1430*^*00501*000000001*0*P*:~"
-                + "GS*FA*S1*R1*20200301*1430*1*X" + version + "~ST*997*0001~" + segments
+                + "GS*FA*S1*R1*20200301*1430*1*X*005010~ST*997*0001~" + segments
                 + "SE*" + count + "*0001~GE*1*1~IEA*1*000000001~";
-        EDIInputFactory factory = EDIInputFactory.newFactory();
-        factory.setProperty(EDIInputFactory.EDI_VALIDATE_CONTROL_STRUCTURE, true);
+        return read(schema, edi.getBytes(StandardCharsets.UTF_8), "");
+    }
 
-        try (EDIStreamReader reader = factory.createEDIStreamReader(new ByteArrayInputStream(edi.getBytes(StandardCharsets.UTF_8)))) {
+    /** Read the interchange, collecting the errors of segments with the given prefix */
+    List<String> read(Schema schema, byte[] edi, String segmentPrefix) throws Exception {
+        try (EDIStreamReader reader = EDIInputFactory.newFactory().createEDIStreamReader(new ByteArrayInputStream(edi))) {
             while (reader.hasNext()) {
                 EDIStreamEvent event = reader.next();
 
                 if (event == EDIStreamEvent.START_TRANSACTION) {
                     reader.setTransactionSchema(schema);
-                } else if (event.isError() && !"GS".equals(reader.getLocation().getSegmentTag())) {
+                } else if (event.isError() && reader.getLocation().getSegmentTag().startsWith(segmentPrefix)) {
                     addError(reader.getErrorType(), reader.getLocation());
                 }
             }
@@ -259,15 +257,45 @@ class DiscriminatorPrecedingElementsTest {
                      read(schema, "NM1*XX***A*XX~NM1*LONG***B*XX~"));
     }
 
-    /** The constraints depend on the version, which is not known here until the end of the segment (if at all) */
+    @Test
+    void testRepeatedCompositeWritten() throws Exception {
+        String composite = "<composite position='3' minOccurs='2' maxOccurs='2'><sequence><element position='1'/><element position='2' minOccurs='1'/></sequence></composite>";
+        Schema schema = segments(segment("A", any(1), any(2), composite), segment("B", any(1), any(2)));
+        EDIStreamWriter writer = writer(schema, new ByteArrayOutputStream(), false, true);
+
+        writeRepeatedComposite(writer, "Y", "A");
+        assertEquals(Collections.emptyList(), errors);
+
+        writeRepeatedComposite(writer, "", "A");
+        assertEquals(Collections.singletonList("NM13-2 REQUIRED_DATA_ELEMENT_MISSING"), errors);
+        errors.clear();
+
+        // Reported for each repetition
+        writeRepeatedComposite(writer, "Y", "B");
+        assertEquals(Collections.nCopies(2, "NM13 IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT"), errors);
+    }
+
+    static void writeRepeatedComposite(EDIStreamWriter writer, String lastComponent, String discriminator) throws Exception {
+        writer.writeStartSegment("NM1").writeElement("XX").writeEmptyElement();
+        writer.writeStartElement().writeComponent("C1").writeComponent("Y").endElement();
+        writer.writeRepeatElement().writeComponent("C2").writeComponent(lastComponent).endElement();
+        writer.writeElement(discriminator).writeElement("XX").writeEndSegment();
+    }
+
+    /** The UNH segment has no message type, so constraints that depend on the version are not known */
     @Test
     void testVersionNotKnown() throws Exception {
         Schema schema = schema("<transaction><sequence><segment type='NM9' maxOccurs='5'/></sequence></transaction><implementation><sequence>"
-                + "<segment type='NM9' code='NM9A' discriminator='2'><sequence><element position='1'/>" + code(2, "A") + "</sequence></segment>"
-                + "<segment type='NM9' code='NM9B' discriminator='2'><sequence><element position='1'/>" + code(2, "B") + "</sequence></segment>"
-                + "</sequence></implementation><segmentType name='NM9'><sequence><element type='E4'/><element type='E2'/></sequence></segmentType>");
-        assertEquals(Collections.singletonList("NM91 DATA_ELEMENT_TOO_LONG"), read(schema, "NM9*XXXX*A~", ""));
-        errors.clear();
-        assertEquals(Collections.singletonList("NM91 DATA_ELEMENT_TOO_LONG"), read(schema, "NM9*XX*A~"));
+                + "<segment type='NM9' code='NM9A' discriminator='3'><sequence>" + code(1, "AA") + any(2) + code(3, "A") + "</sequence></segment>"
+                + "<segment type='NM9' code='NM9B' discriminator='3'><sequence>" + code(1, "BB") + any(2) + code(3, "B") + "</sequence></segment>"
+                + "</sequence></implementation><segmentType name='NM9'><sequence><element type='E4'/><element type='E1'/><element type='E2'/></sequence></segmentType>");
+        String edi = "UNB+UNOA:3+S+R+200301:1430+REF1'UNH+1'NM9+XXXX+LONG+A'NM9+AA+XX+B'UNT+4+1'UNZ+1+REF1'";
+        read(schema, edi.getBytes(StandardCharsets.UTF_8), "NM9");
+
+        // The second value is validated when it is received, and the first at the end of the segment
+        assertEquals(Arrays.asList("NM92 DATA_ELEMENT_TOO_LONG",
+                                   "NM91 DATA_ELEMENT_TOO_LONG",
+                                   "NM91 IMPLEMENTATION_INVALID_CODE_VALUE"),
+                     errors);
     }
 }
