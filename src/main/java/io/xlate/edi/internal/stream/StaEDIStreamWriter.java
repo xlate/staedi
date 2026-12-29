@@ -90,7 +90,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     private final StaEDIStreamLocation location;
     private Schema controlSchema;
     private Validator controlValidator;
-    /** Standard and version given when the interchange was started, null if not given */
+    /** Standard and version given for the control schema when an interchange was started, null if not given */
     private String declaredStandard;
     private String[] declaredVersion;
     private boolean transactionSchemaAllowed = false;
@@ -285,11 +285,19 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     public void setControlSchema(Schema controlSchema) {
         ensureLevel(LEVEL_INITIAL);
         this.controlSchema = controlSchema;
+        this.declaredStandard = null;
+        this.declaredVersion = null;
         controlValidator = Validator.forSchema(controlSchema, null, this);
 
         if (controlValidator != null) {
             controlValidator.setControlLocation(location);
+        } else {
+            // Nothing will replace the values of an earlier interchange
+            location.setControls(new int[] { -1, -1, -1 }, StaEDIStreamLocation.NO_REFERENCES);
         }
+
+        // Depends on the control schema to recognize the end of a transaction
+        transactionValidator = Validator.forSchema(transactionSchema, controlSchema, this);
     }
 
     @Override
@@ -435,19 +443,30 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
 
     @Override
     public EDIStreamWriter startInterchange(String standard, String... version) throws EDIStreamException {
-        ensureLevel(LEVEL_INITIAL);
-        ensureState(State.INITIAL);
+        ensureInterchangeMayStart();
         setControlSchema(getControlSchema(standard, version));
-
-        if (transactionSchema != null) {
-            // Created before the control schema was known
-            transactionValidator = Validator.forSchema(transactionSchema, controlSchema, this);
-        }
 
         startInterchange();
         declaredStandard = standard;
         declaredVersion = version.clone();
         return this;
+    }
+
+    private void ensureInterchangeMayStart() {
+        ensureLevel(LEVEL_INITIAL);
+        // The state is INTERCHANGE_END following an earlier interchange
+        ensureFalse(state != State.INITIAL && state != State.INTERCHANGE_END);
+    }
+
+    /** Clear what remains of an earlier interchange. The schemas and the declared version stay in use. */
+    private void resetInterchange() {
+        state = State.INITIAL;
+        dialect = null;
+        characters.reset(); // The delimiters may be different, and X12 has them as data in the header
+
+        if (controlValidator != null) {
+            controlValidator.reset();
+        }
     }
 
     private static Schema getControlSchema(String standard, String[] version) throws EDIStreamException {
@@ -502,11 +521,9 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
 
     @Override
     public EDIStreamWriter startInterchange() {
-        ensureLevel(LEVEL_INITIAL);
-        ensureState(State.INITIAL);
+        ensureInterchangeMayStart();
+        resetInterchange();
         level = LEVEL_INTERCHANGE;
-        declaredStandard = null;
-        declaredVersion = null;
         if (controlSchema == null) {
             LOGGER.warning("Starting interchange without control structure validation. See EDIStreamWriter#startInterchange(String, String...)");
         }
