@@ -536,8 +536,7 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
     @Override
     public EDIStreamWriter endInterchange() throws EDIStreamException {
         ensureLevel(LEVEL_INTERCHANGE);
-        // Usage requirements still pending can no longer be satisfied; report them before the level changes
-        validate(validator -> validator.reportPendingUsage(this));
+        validateInterchangeEnd(); // Before the level changes
         level = LEVEL_INITIAL;
 
         if (declaredStandard != null) {
@@ -1208,6 +1207,23 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
                 throw validationExceptionChain(errors);
             }
         });
+    }
+
+    /** Report the segments still required, including the trailers of each structure that is still open */
+    private void validateInterchangeEnd() {
+        errors.clear();
+
+        if (transaction && transactionValidator != null) {
+            transactionValidator.validateEnd(this);
+        }
+
+        if (controlValidator != null) {
+            controlValidator.validateEnd(this);
+        }
+
+        if (!errors.isEmpty()) {
+            throw validationExceptionChain(errors);
+        }
     }
 
     private void validateCompositeOccurrence() {
