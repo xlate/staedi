@@ -1238,9 +1238,10 @@ public class StaEDIStreamWriter implements EDIStreamWriter, ElementDataHandler, 
             reportElementErrors(validator, elementData);
         }
 
-        if (validator.isPendingDiscrimination()) {
-            currentEvent.update(EDIStreamEvent.ELEMENT_DATA, null, data, null, location);
-            validator.selectImplementation(currentEventQueue, this);
+        // A value that is rejected here will not be written, so it does not select an implementation
+        if (errors.isEmpty() && validator.isPendingDiscrimination()) {
+            currentEvent.update(EDIStreamEvent.ELEMENT_DATA, null, elementData, null, location);
+            validator.selectImplementation(dialect, currentEventQueue, this);
         }
 
         if (!errors.isEmpty()) {

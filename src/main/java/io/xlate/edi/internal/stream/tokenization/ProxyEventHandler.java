@@ -466,7 +466,7 @@ public class ProxyEventHandler implements EventHandler {
 
     boolean selectImplementationIfPending(Validator validator, boolean eventsReadyDefault) {
         if (validator != null && validator.isPendingDiscrimination()) {
-            return validator.selectImplementation(eventQueue, this);
+            return validator.selectImplementation(dialect, eventQueue, this);
         }
 
         return eventsReadyDefault;
