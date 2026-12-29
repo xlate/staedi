@@ -14,6 +14,7 @@ import javax.xml.stream.XMLStreamWriter;
 
 import io.xlate.edi.internal.ThrowingRunnable;
 import io.xlate.edi.stream.EDINamespaces;
+import io.xlate.edi.stream.EDIStreamException;
 import io.xlate.edi.stream.EDIStreamWriter;
 import io.xlate.edi.stream.EDIValidationException;
 
@@ -129,12 +130,19 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
         }
     }
 
+    /** A component is not opened when its composite is rejected */
+    void endOpenComponent() throws EDIStreamException {
+        if (ediWriter.getLocation().getComponentPosition() > 0) {
+            ediWriter.endComponent();
+        }
+    }
+
     void writeComponentStart(QName name) throws XMLStreamException {
         int position = getPosition(name, true);
 
         while (position > lastComponentPosition + 1) {
             lastComponentPosition++;
-            writeSkipped(ediWriter::writeEmptyComponent, ediWriter::endComponent);
+            writeSkipped(ediWriter::writeEmptyComponent, this::endOpenComponent);
         }
 
         execute(ediWriter::startComponent);

@@ -677,6 +677,19 @@ class StaEDIXMLStreamWriterTest {
     }
 
     @Test
+    void testSkippedComponentOfRejectedComposite() throws Exception {
+        startValidatedUNB();
+        writeComposite("UNB02", "S");
+        writeComposite("UNB03", "R");
+        writeComposite("UNB04", "200301", "1430");
+        startElement("UNB05", "REF1");
+        it.writeEndElement();
+        it.writeStartElement(EDINamespaces.COMPOSITES, "UNB12"); // Not defined for the segment
+        assertRejected(EDIStreamValidationError.TOO_MANY_DATA_ELEMENTS,
+                       () -> it.writeStartElement(EDINamespaces.ELEMENTS, "UNB12-2"));
+    }
+
+    @Test
     void testContinueAfterSegmentRejected() throws Exception {
         startValidatedUNB();
         writeComposite("UNB02", "S");
@@ -684,6 +697,7 @@ class StaEDIXMLStreamWriterTest {
         assertRejected(EDIStreamValidationError.REQUIRED_DATA_ELEMENT_MISSING, it::writeEndElement);
         assertEquals(EDINamespaces.ELEMENTS, it.getNamespaceURI("e")); // Segment remains open
         it.writeEndElement();
+        assertNull(it.getNamespaceURI("e"));
         it.flush();
         assertEquals("UNB+UNOA:3+S'", stream.toString());
     }
