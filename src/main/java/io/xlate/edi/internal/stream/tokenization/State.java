@@ -60,6 +60,7 @@ public enum State {
     TRAILER_BEGIN(Category.TRAILER),
     TRAILER_ELEMENT_DATA(Category.TRAILER),
     TRAILER_ELEMENT_END(Category.TRAILER),
+    TRAILER_RELEASE(Category.TRAILER_RELEASE),
 
     // EDIFACT
     TRAILER_EDIFACT_U(Category.TERM_7),
@@ -110,15 +111,16 @@ public enum State {
         static final int DATA_BINARY        = 7;
         static final int DATA_BINARY_END    = 8;
         static final int TRAILER            = 9;
+        static final int TRAILER_RELEASE    = 10;
         // Dialect-Specific
-        static final int TAG_SEARCH         = 10; // Each dialect has their own version to support transition to interchange end segments
-        static final int TERM_7             = 11; // EDIFACT Unz, TRADACOMS End, X12 Iea
-        static final int TERM_8             = 12; // EDIFACT uNz, TRADACOMS eNd, X12 iEa
-        static final int TERM_9             = 13; // EDIFACT unZ, TRADACOMS enD, X12 ieA
-        static final int EDIFACT_UNB_0      = 14;
-        static final int EDIFACT_UNB_1      = 15;
-        static final int EDIFACT_UNB_2      = 16;
-        static final int EDIFACT_UNB_3      = 17;
+        static final int TAG_SEARCH         = 11; // Each dialect has their own version to support transition to interchange end segments
+        static final int TERM_7             = 12; // EDIFACT Unz, TRADACOMS End, X12 Iea
+        static final int TERM_8             = 13; // EDIFACT uNz, TRADACOMS eNd, X12 iEa
+        static final int TERM_9             = 14; // EDIFACT unZ, TRADACOMS enD, X12 ieA
+        static final int EDIFACT_UNB_0      = 15;
+        static final int EDIFACT_UNB_1      = 16;
+        static final int EDIFACT_UNB_2      = 17;
+        static final int EDIFACT_UNB_3      = 18;
     }
 
     private static final State __ = State.INVALID;
@@ -175,6 +177,7 @@ public enum State {
     private static final State TB = State.TRAILER_BEGIN;
     private static final State TD = State.TRAILER_ELEMENT_DATA;
     private static final State TE = State.TRAILER_ELEMENT_END;
+    private static final State TR = State.TRAILER_RELEASE;
     private static final State IE = State.INTERCHANGE_END;
 
     /**
@@ -224,12 +227,13 @@ public enum State {
     private static final State[] FROM_DR              = { ED, ED, ED, ED, ED, ED, ED, ED, ED, ED, ED, ED, ED, ED, ED, ED, ED, ED, ED, EI, EI, ED, EI, ED };
     private static final State[] FROM_BD              = { BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD, BD };
     private static final State[] FROM_BE              = { __, __, __, __, __, __, __, __, __, __, __, __, __, __, SE, EE, __, __, __, __, __, __, __, __ };
-    private static final State[] FROM_TRAILER         = { TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, IE, TE, __, __, __, __, __, TD, __, __ };
-    /* ^ 9              */
+    private static final State[] FROM_TRAILER         = { TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, IE, TE, __, __, TR, __, __, TD, __, __ };
+    private static final State[] FROM_TRAILER_RELEASE = { TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, TD, __, __, TD, __, TD };
+    /* ^ 10             */
 
     /******************* EDIFACT */
     private static final State[] FROM_TS_EDIFACT      = { TS, T1, T1, T1, T1, T1, T1, T1, T1, U7, T1, T1, T1, T1, __, __, __, __, __, TS, __, __, __, __ };
-    /* ^ 10 (follows common) */
+    /* ^ 11 (follows common) */
     private static final State[] FROM_EDIFACT_7       = { __, T2, T2, T2, T2, T2, U8, T2, T2, T2, T2, T2, T2, T2, __, __, __, __, __, __, __, __, __, __ };
     private static final State[] FROM_EDIFACT_8       = { __, T3, T3, T3, T3, T3, T3, T3, T3, T3, T3, U9, T3, T3, __, SB, __, __, __, __, __, __, __, __ };
     private static final State[] FROM_EDIFACT_9       = { __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, TB, __, __, __, __, __, __, __, __ };
@@ -240,7 +244,7 @@ public enum State {
 
     /******************* TRADACOMS */
     private static final State[] FROM_TS_TRADACOMS    = { TS, T1, T1, T1, C7, T1, T1, T1, T1, T1, T1, T1, T1, T1, __, __, __, __, __, TS, __, __, __, __ };
-    /* ^ 10 (follows common) */
+    /* ^ 11 (follows common) */
     private static final State[] FROM_TRADACOMS_7     = { __, T2, T2, T2, T2, T2, C8, T2, T2, T2, T2, T2, T2, T2, __, __, __, __, __, __, __, __, __, __ };
     private static final State[] FROM_TRADACOMS_8     = { __, T3, T3, C9, T3, T3, T3, T3, T3, T3, T3, T3, T3, T3, __, __, __, __, __, __, __, __, __, SB };
     private static final State[] FROM_TRADACOMS_9     = { __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, TB };
@@ -249,7 +253,7 @@ public enum State {
 
     /******************* X12 */
     private static final State[] FROM_TS_X12          = { TS, T1, T1, T1, T1, X7, T1, T1, T1, T1, T1, T1, T1, T1, __, __, __, __, __, TS, __, __, __, __ };
-    /* ^ 10 (follows common) */
+    /* ^ 11 (follows common) */
     private static final State[] FROM_X12_7           = { __, T2, T2, T2, X8, T2, T2, T2, T2, T2, T2, T2, T2, T2, __, __, __, __, __, __, __, __, __, __ };
     private static final State[] FROM_X12_8           = { __, X9, T3, T3, T3, T3, T3, T3, T3, T3, T3, T3, T3, T3, __, SB, __, __, __, __, __, __, __, __ };
     private static final State[] FROM_X12_9           = { __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, TB, __, __, __, __, __, __, __, __ };
@@ -276,6 +280,7 @@ public enum State {
         FROM_BD,
         FROM_BE,
         FROM_TRAILER,
+        FROM_TRAILER_RELEASE,
         // Dialect-specific
         FROM_TS_EDIFACT,
         FROM_EDIFACT_7,
@@ -299,6 +304,7 @@ public enum State {
         FROM_BD,
         FROM_BE,
         FROM_TRAILER,
+        FROM_TRAILER_RELEASE,
         // Dialect-specific
         FROM_TS_TRADACOMS,
         FROM_TRADACOMS_7,
@@ -318,6 +324,7 @@ public enum State {
         FROM_BD,
         FROM_BE,
         FROM_TRAILER,
+        FROM_TRAILER_RELEASE,
         // Dialect-specific
         FROM_TS_X12,
         FROM_X12_7,
