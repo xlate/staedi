@@ -81,6 +81,7 @@ public class Lexer {
     private final Notifier segmentStartTask = this::segmentStart;
     private final Notifier segmentEndTask = this::segmentEnd;
     private final Notifier compositeStartTask = this::compositeStart;
+    private final Notifier componentTask = this::component;
     private final Notifier elementTask = this::element;
     private final Notifier compositeEndTask = this::compositeEnd;
 
@@ -583,10 +584,8 @@ public class Lexer {
     }
 
     private void handleElement() throws EDIException {
-        location.setRepeating(State.ELEMENT_REPEAT.equals(state));
-
         if (previous != State.ELEMENT_END_BINARY) {
-            addElementEvent();
+            enqueue(elementTask, buffer.position());
         }
 
         if (inComposite()) {
@@ -604,11 +603,7 @@ public class Lexer {
             openComposite();
         }
 
-        addElementEvent();
-    }
-
-    private void addElementEvent() {
-        enqueue(elementTask, buffer.position());
+        enqueue(componentTask, buffer.position());
     }
 
     private boolean inComposite() {
@@ -666,10 +661,22 @@ public class Lexer {
     }
 
     private boolean binaryElement(State state, int start, int length) {
-        return handler.binaryData(binaryStream);
+        boolean eventsReady = handler.binaryData(binaryStream);
+        location.setRepeating(false); // Binary data is never followed by a repeat delimiter
+        return eventsReady;
     }
 
+    /**
+     * Notify the handler of an element, or the last component of a composite. The
+     * location is updated here rather than when the delimiter is read because
+     * earlier events may still have been in the queue at that time.
+     */
     private boolean element(State state, int start, int length) {
+        location.setRepeating(state == State.ELEMENT_REPEAT);
+        return component(state, start, length);
+    }
+
+    private boolean component(State state, int start, int length) {
         elementHolder.set(buffer.array(), start, length);
         return handler.elementData(elementHolder, true);
     }

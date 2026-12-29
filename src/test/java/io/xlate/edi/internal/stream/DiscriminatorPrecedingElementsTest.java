@@ -14,6 +14,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.xlate.edi.schema.Schema;
@@ -41,13 +42,17 @@ class DiscriminatorPrecedingElementsTest {
             + "<compositeType name='C1'><sequence><element type='E3'/><element type='E2'/></sequence></compositeType>"
             + "<segmentType name='BHT'><sequence><element type='E1'/></sequence></segmentType>"
             + "<segmentType name='NM1'><sequence>"
-            + "<element type='E1' maxOccurs='3'/><element type='E3'/><composite type='C1' maxOccurs='2'/><element type='E2'/><element type='E1'/>"
+            + "<element type='E1' maxOccurs='3'/><element type='E3'/><composite type='C1' maxOccurs='3'/><element type='E2'/><element type='E1'/>"
             + "</sequence></segmentType>";
 
     static final String ANY = "<element position='%d'/>";
     static final String CODE = "<element position='%d'><enumeration><value>%s</value></enumeration></element>";
 
+    static final String ANY_REPEATED = "<element position='1' maxOccurs='3'/>";
+
     List<String> errors = new ArrayList<>();
+    /** Location and text of each NM1 element read */
+    List<String> values = new ArrayList<>();
 
     static String code(int position, String value) {
         return String.format(CODE, position, value);
@@ -108,11 +113,18 @@ class DiscriminatorPrecedingElementsTest {
                     reader.setTransactionSchema(schema);
                 } else if (event.isError() && reader.getLocation().getSegmentTag().startsWith(segmentPrefix)) {
                     addError(reader.getErrorType(), reader.getLocation());
+                } else if (event == EDIStreamEvent.ELEMENT_DATA && "NM1".equals(reader.getLocation().getSegmentTag())) {
+                    addValue(reader.getText(), reader.getLocation());
                 }
             }
         }
 
         return errors;
+    }
+
+    void addValue(String text, io.xlate.edi.stream.Location location) {
+        String component = location.getComponentPosition() > 0 ? "-" + location.getComponentPosition() : "";
+        values.add(location.getElementPosition() + "." + location.getElementOccurrence() + component + "=" + text);
     }
 
     void addError(EDIStreamValidationError error, io.xlate.edi.stream.Location location) {
@@ -278,6 +290,28 @@ class DiscriminatorPrecedingElementsTest {
         // Reported for each repetition
         writeRepeatedComposite(writer, "Y", "Y", "B");
         assertEquals(Collections.nCopies(2, "NM13 IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT"), errors);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "C1:Y^C2:Z,        3.1-1=C1 3.1-2=Y 3.2-1=C2 3.2-2=Z",
+        "C1:Y^C2:Z^C3:W,   3.1-1=C1 3.1-2=Y 3.2-1=C2 3.2-2=Z 3.3-1=C3 3.3-2=W",
+        "C1^C2:Z^C3,       3.1-1=C1 3.2-1=C2 3.2-2=Z 3.3-1=C3",
+        "C1:Y^C2^C3:W,     3.1-1=C1 3.1-2=Y 3.2-1=C2 3.3-1=C3 3.3-2=W"
+    })
+    void testRepeatedCompositeRead(String composites, String expected) throws Exception {
+        String composite = "<composite position='3' maxOccurs='3'/>";
+        String standard = "<transaction><sequence><segment type='BHT'/><segment type='NM1' maxOccurs='5'/></sequence></transaction>";
+        String segments = "BHT*XX~NM1*XX^YY*X*" + composites + "*A*XX~";
+        expected = "1.1=XX 1.2=YY 2.1=X " + expected + " 4.1=A 5.1=XX";
+
+        for (Schema schema : Arrays.asList(schema(standard),
+                                           segments(segment("A", ANY_REPEATED, any(2), composite), segment("B", ANY_REPEATED, any(2), composite)),
+                                           loops(loop("A", ANY_REPEATED, any(2), composite), loop("B", ANY_REPEATED, any(2), composite)))) {
+            values.clear();
+            assertEquals(Collections.emptyList(), read(schema, segments));
+            assertEquals(expected, String.join(" ", values));
+        }
     }
 
     static void writeRepeatedComposite(EDIStreamWriter writer, String component1, String component2, String discriminator) throws Exception {
