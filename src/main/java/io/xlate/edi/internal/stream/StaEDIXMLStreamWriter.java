@@ -14,7 +14,9 @@ import javax.xml.stream.XMLStreamWriter;
 
 import io.xlate.edi.internal.ThrowingRunnable;
 import io.xlate.edi.stream.EDINamespaces;
+import io.xlate.edi.stream.EDIStreamException;
 import io.xlate.edi.stream.EDIStreamWriter;
+import io.xlate.edi.stream.EDIValidationException;
 
 final class StaEDIXMLStreamWriter implements XMLStreamWriter {
 
@@ -84,8 +86,6 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
     }
 
     void writeStart(QName name) throws XMLStreamException {
-        namespaceStack.push(new HashMap<>());
-
         switch (name.getNamespaceURI()) {
         case EDINamespaces.COMPOSITES:
             lastComponentPosition = 0;
@@ -111,6 +111,30 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
         default:
             break;
         }
+
+        namespaceStack.push(new HashMap<>());
+    }
+
+    /**
+     * Write an empty element or component for a position not present in the XML. The
+     * application is not able to end it when it is rejected, so it is ended here.
+     */
+    void writeSkipped(ThrowingRunnable<Exception> writeEmpty, ThrowingRunnable<Exception> end) throws XMLStreamException {
+        try {
+            execute(writeEmpty);
+        } catch (XMLStreamException e) {
+            if (e.getCause() instanceof EDIValidationException) {
+                execute(end);
+            }
+            throw e;
+        }
+    }
+
+    /** A component is not opened when its composite is rejected */
+    void endOpenComponent() throws EDIStreamException {
+        if (ediWriter.getLocation().getComponentPosition() > 0) {
+            ediWriter.endComponent();
+        }
     }
 
     void writeComponentStart(QName name) throws XMLStreamException {
@@ -118,7 +142,7 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
 
         while (position > lastComponentPosition + 1) {
             lastComponentPosition++;
-            execute(ediWriter::writeEmptyComponent);
+            writeSkipped(ediWriter::writeEmptyComponent, this::endOpenComponent);
         }
 
         execute(ediWriter::startComponent);
@@ -131,7 +155,7 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
 
         while (position > lastElementPosition + 1) {
             lastElementPosition++;
-            execute(ediWriter::writeEmptyElement);
+            writeSkipped(ediWriter::writeEmptyElement, ediWriter::endElement);
         }
 
         if (repeatedElement(name, previousElement)) {
@@ -146,8 +170,19 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
 
     void writeEnd() throws XMLStreamException {
         QName name = elementStack.remove();
-        namespaceStack.remove();
 
+        try {
+            writeEnd(name);
+        } catch (XMLStreamException e) {
+            // Remains open in the EDI writer, to be ended again if the application continues
+            elementStack.push(name);
+            throw e;
+        }
+
+        namespaceStack.remove();
+    }
+
+    void writeEnd(QName name) throws XMLStreamException {
         switch (name.getNamespaceURI()) {
         case EDINamespaces.COMPOSITES:
             execute(ediWriter::endElement);
