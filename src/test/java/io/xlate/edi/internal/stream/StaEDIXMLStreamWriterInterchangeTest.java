@@ -2,8 +2,6 @@ package io.xlate.edi.internal.stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,7 +23,9 @@ import javax.xml.transform.stream.StreamSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.AdditionalAnswers;
 import org.mockito.Mockito;
 
 import io.xlate.edi.schema.Schema;
@@ -101,18 +101,26 @@ class StaEDIXMLStreamWriterInterchangeTest {
     void testCopied(String edi) throws Exception {
         copy(toXml(edi), it);
         assertEquals(edi, stream.toString());
-        assertNotNull(ediWriter.getControlSchema());
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { true, false })
-    void testSeveralInterchanges(boolean newXmlWriter) throws Exception {
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testSeveralInterchanges(boolean newXmlWriter, boolean wrapped) throws Exception {
+        if (wrapped) {
+            // An implementation of the application that passes each call to the writer
+            ediWriter = Mockito.mock(EDIStreamWriter.class, AdditionalAnswers.delegatesTo(ediWriter));
+            it = EDIOutputFactory.newFactory().createXMLStreamWriter(ediWriter);
+        }
         copy(toXml(EDIFACT_3), it);
-        Schema first = ediWriter.getControlSchema();
-        // The second schema replaces the first, which was not set by the application
         copy(toXml(X12), newXmlWriter ? EDIOutputFactory.newFactory().createXMLStreamWriter(ediWriter) : it);
         assertEquals(EDIFACT_3 + X12, stream.toString());
-        assertNotSame(first, ediWriter.getControlSchema());
+    }
+
+    @Test
+    void testControlSchemaSelectedByAttributes() throws Exception {
+        startInterchange("EDIFACT", "UNOA.3");
+        writeSyntax("UNOA", "3");
+        assertSame(controlSchema(Standards.EDIFACT, "UNOA", "3"), ediWriter.getControlSchema());
     }
 
     @Test
@@ -123,17 +131,16 @@ class StaEDIXMLStreamWriterInterchangeTest {
     }
 
     @Test
-    void testControlSchemaOfApplicationNotReplaced() throws Exception {
-        Schema schema = controlSchema(Standards.EDIFACT, "UNOA", "4");
+    void testAttributesIgnoredWhenControlSchemaSet() throws Exception {
+        Schema schema = controlSchema(Standards.EDIFACT, "UNOA", "3");
         ediWriter.setControlSchema(schema);
-        startInterchange("EDIFACT", "UNOA.3");
+        startInterchange("X12", "00501");
         writeSyntax("UNOA", "3");
         assertSame(schema, ediWriter.getControlSchema());
     }
 
     @Test
     void testHeaderDiffersFromAttributes() throws Exception {
-        ediWriter.setControlSchema(controlSchema(Standards.EDIFACT, "UNOA", "3"));
         startInterchange("X12", "00501");
         XMLStreamException thrown = assertThrows(XMLStreamException.class, () -> it.writeStartElement(EDINamespaces.SEGMENTS, "UNB"));
         assertInstanceOf(EDIStreamException.class, thrown.getCause());

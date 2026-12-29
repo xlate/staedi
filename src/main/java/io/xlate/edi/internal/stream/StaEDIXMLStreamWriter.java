@@ -116,23 +116,15 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
     }
 
     private void startInterchange() throws XMLStreamException {
-        if (interchangeStandard == null && interchangeVersion == null) {
+        final boolean attributesPresent = interchangeStandard != null || interchangeVersion != null;
+
+        // The attributes select a control schema, so they are not used when the application has set one
+        if (!attributesPresent || ediWriter.getControlSchema() != null) {
             execute(ediWriter::startInterchange);
         } else if (interchangeStandard == null || interchangeVersion == null) {
             throw new XMLStreamException(MSG_INCOMPLETE_ATTRIBUTES);
         } else {
-            execute(() -> startInterchange(interchangeStandard, interchangeVersion.split("\\.")));
-        }
-    }
-
-    /** A control schema set by the application is not replaced */
-    private void startInterchange(String standard, String[] version) throws EDIStreamException {
-        if (ediWriter instanceof StaEDIStreamWriter) {
-            ((StaEDIStreamWriter) ediWriter).startInterchangeWithDefaultSchema(standard, version);
-        } else if (ediWriter.getControlSchema() == null) {
-            ediWriter.startInterchange(standard, version);
-        } else {
-            ediWriter.startInterchange();
+            execute(() -> ediWriter.startInterchange(interchangeStandard, interchangeVersion.split("\\.")));
         }
     }
 

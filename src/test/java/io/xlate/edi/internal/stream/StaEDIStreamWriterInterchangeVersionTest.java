@@ -144,12 +144,12 @@ class StaEDIStreamWriterInterchangeVersionTest {
         reportErrors();
         EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
         writer.startInterchange(Standards.TRADACOMS, "ANA", "1");
+        assertNotNull(writer.getControlSchema());
         write(writer, "STX", new String[] { "ANA", "1" }, new String[] { "5000000000000" }, new String[] { "5010000000000" },
               new String[] { "070315", "130233" }, "000007");
         write(writer, "END", "1");
         writer.endInterchange();
 
-        assertNotNull(writer.getControlSchema());
         assertEquals(Collections.singletonList("END1 CONTROL_COUNT_DOES_NOT_MATCH_ACTUAL_COUNT 1"), errors);
     }
 
@@ -275,9 +275,10 @@ class StaEDIStreamWriterInterchangeVersionTest {
         for (String version : Arrays.asList("3", "4", "4")) {
             errors.clear();
             writer.startInterchange(Standards.EDIFACT, "UNOA", version);
+            assertSame(controlSchema(Standards.EDIFACT, "UNOA", version), writer.getControlSchema());
             unb(writer, "UNOA", version);
             message(writer);
-            assertSame(controlSchema(Standards.EDIFACT, "UNOA", version), writer.getControlSchema());
+            assertNull(writer.getControlSchema());
             // From the transaction schema only
             assertEquals(Collections.singletonList("BGM1 DATA_ELEMENT_TOO_LONG 380"), errors);
         }
@@ -309,8 +310,9 @@ class StaEDIStreamWriterInterchangeVersionTest {
         factory.setProperty(EDIOutputFactory.PRETTY_PRINT, prettyPrint);
         reportErrors();
         EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
-        writer.startInterchange(Standards.X12, "00501");
-        Schema schema = writer.getControlSchema();
+        Schema schema = controlSchema(Standards.X12, "00501");
+        writer.setControlSchema(schema);
+        writer.startInterchange();
         isaGroupIea(writer);
         writer.startInterchange();
         assertThrows(IllegalStateException.class, writer::getStandard); // Not known until the header is written
@@ -387,7 +389,7 @@ class StaEDIStreamWriterInterchangeVersionTest {
         EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
         writer.startInterchange(Standards.X12, "00501");
         isaGroupIea(writer);
-        writer.startInterchange();
+        writer.startInterchange(Standards.X12, "00501");
         isa(writer, "SENDER         ", "00501");
         write(writer, "IEA", "1", "000000002");
         writer.endInterchange();
@@ -402,12 +404,32 @@ class StaEDIStreamWriterInterchangeVersionTest {
         EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
         writer.startInterchange(Standards.X12, "00501");
         isaGroupIea(writer);
-        writer.startInterchange();
+        writer.startInterchange(Standards.X12, "00501");
         String before = stream.toString();
         EDIStreamException thrown = assertThrows(EDIStreamException.class, () -> isa(writer, "SENDER         ", "00502"));
         assertTrue(thrown.getMessage().contains("started with version 00501, but header has version 00502"), thrown::getMessage);
         writer.flush();
         assertEquals(before, stream.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testVersionGivenForOneInterchangeOnly(boolean schemaSet) throws Exception {
+        reportErrors();
+        EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
+        if (schemaSet) {
+            writer.setControlSchema(controlSchema(Standards.EDIFACT, "UNOA", "3")); // Replaced, and not restored
+        }
+        writer.startInterchange(Standards.X12, "00501");
+        isaGroupIea(writer);
+        assertNull(writer.getControlSchema());
+
+        writer.startInterchange();
+        isa(writer, "SENDER         ", "00502");
+        write(writer, "IEA", "1", "000000002");
+        writer.endInterchange();
+        assertEquals(Collections.emptyList(), errors);
+        assertTrue(stream.toString().contains("*00502*"), stream::toString);
     }
 
     @Test
@@ -470,7 +492,8 @@ class StaEDIStreamWriterInterchangeVersionTest {
     @Test
     void testControlValuesClearedWhenSchemaRemoved() throws Exception {
         EDIStreamWriter writer = factory.createEDIStreamWriter(stream);
-        writer.startInterchange(Standards.X12, "00501");
+        writer.setControlSchema(controlSchema(Standards.X12, "00501"));
+        writer.startInterchange();
         isaGroupIea(writer);
         assertEquals("000000001", writer.getLocation().getControlReference());
 

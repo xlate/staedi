@@ -49,7 +49,7 @@ The reader adds the standard and version of the interchange to the `INTERCHANGE`
 The writer uses the attributes in the same way as `startInterchange(standard, version...)` of `EDIStreamWriter`. See [Writing EDI](writing.md). There are some differences:
 
 - The attributes are optional, but must be given together. Without them, the interchange starts as it does with `startInterchange()`.
-- A control schema that you set using `setControlSchema` is not replaced. The header must still have the standard and version given by the attributes.
+- If you set a control schema using `setControlSchema`, it is used for every interchange and the attributes are ignored.
 - If you started the interchange using the `EDIStreamWriter`, the element and its attributes have no effect. End the interchange with `endInterchange()` or `writeEndDocument()`.
 
 Other attributes are not supported.

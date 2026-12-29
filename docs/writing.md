@@ -40,19 +40,19 @@ Set a transaction schema on the writer in the same way with `setTransactionSchem
 
 ## Several interchanges
 
-To write another interchange to the same output, start it after ending the previous one, which must be complete including its trailer segment. The control schema remains in use, so `startInterchange()` without arguments continues with the same standard and version:
+To write another interchange to the same output, start it after ending the previous one, which must be complete including its trailer segment. A standard and version apply to one interchange only, so give them each time:
 
 ```java
 writer.startInterchange(EDIStreamConstants.Standards.X12, "00501");
 // Write ISA through IEA
 writer.endInterchange();
 
-writer.startInterchange();
-// Write ISA through IEA, also version 00501
+writer.startInterchange(EDIStreamConstants.Standards.X12, "00501");
+// Write ISA through IEA
 writer.endInterchange();
 ```
 
-If the next interchange has a different standard or version, give them when starting it, or set another control schema first.
+The next interchange may have a different standard or version. A control schema that you set using `setControlSchema` remains in use until you replace it, so use `startInterchange()` without arguments for each interchange in that case.
 
 ## X12 Example
 ```java
