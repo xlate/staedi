@@ -65,6 +65,8 @@ If the exception is thrown while an element or component is being written or end
 
 A value that depends on a version not known when it was written, such as X12 `GS04`, is validated by `writeEndSegment()`. If the exception is thrown for such a value, the element is already complete and only the segment remains open. To continue writing, call `writeEndSegment()` again.
 
+When an implementation schema uses a discriminator, the implementation's rules for the elements before it are checked while the discriminator is written. The exception then has the location of the earlier element, and the discriminator is not written.
+
 To handle writer problems without exceptions, register an `EDIOutputErrorReporter` with the factory. Errors reported this way are not thrown:
 
 ```java

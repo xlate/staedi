@@ -156,13 +156,19 @@ public class Validator {
 
     static class RevalidationNode {
         final UsageNode standard;
-        final UsageNode impl;
+        UsageNode impl;
         final CharBuffer data;
         final StaEDIStreamLocation location;
+        /** True when the value was already validated using the standard */
+        final boolean validated;
+        /** True when the value is not valid according to the standard, only relevant when `validated` */
+        final boolean rejected;
 
-        public RevalidationNode(UsageNode standard, UsageNode impl, CharSequence data, StaEDIStreamLocation location) {
+        public RevalidationNode(UsageNode standard, UsageNode impl, CharSequence data, StaEDIStreamLocation location, boolean validated, boolean rejected) {
             this.standard = standard;
             this.impl = impl;
+            this.validated = validated;
+            this.rejected = rejected;
             this.data = CharBuffer.allocate(data.length());
             this.data.append(data);
             this.data.flip();
@@ -174,6 +180,23 @@ public class Validator {
             this.impl = impl;
             this.data = null;
             this.location = location.copy();
+            this.validated = false;
+            this.rejected = false;
+        }
+
+        boolean isComponent() {
+            return standard.getParent().isNodeType(EDIType.Type.COMPOSITE);
+        }
+
+        /** Get the composite when the element is a component, otherwise the element itself */
+        UsageNode getTopLevelElement() {
+            return isComponent() ? standard.getParent() : standard;
+        }
+
+        boolean isSameOccurrence(RevalidationNode other) {
+            return other != null
+                    && location.getElementPosition() == other.location.getElementPosition()
+                    && location.getElementOccurrence() == other.location.getElementOccurrence();
         }
 
         boolean isLocatedAt(Location other) {
@@ -757,7 +780,7 @@ public class Validator {
                 // Save the currentImpl so that the search is resumed from the correct location
                 implNode = currentImpl;
             } else if (implSegmentCandidates.size() == 1) {
-                handleImplementationSelected(currentImpl, currentImpl.getFirstChild(), handler);
+                handleImplementationSelected(null, currentImpl, currentImpl.getFirstChild(), handler); // No elements received
             }
         }
 
@@ -958,7 +981,7 @@ public class Validator {
         }
     }
 
-    public boolean selectImplementation(List<StreamEvent> eventQueue, ValidationEventHandler handler) {
+    public boolean selectImplementation(Dialect dialect, List<StreamEvent> eventQueue, ValidationEventHandler handler) {
         StreamEvent currentEvent = eventQueue.get(eventQueue.size() - 1);
 
         if (currentEvent.getType() != EDIStreamEvent.ELEMENT_DATA) {
@@ -971,16 +994,18 @@ public class Validator {
             implType = (PolymorphicImplementation) candidate.getLink();
 
             if (isMatch(implType, currentEvent)) {
-                handleImplementationSelected(candidate, implSeg, handler);
+                handleImplementationSelected(dialect, candidate, implSeg, handler);
 
                 if (implNode.isFirstChild()) {
                     //start of loop, update the loop, segment, and element references that were already reported
                     updateEventReferences(eventQueue, implType, implSeg.getLink());
 
-                    // Replace the standard loop with the implementation on the stack
-                    loopStack.pop();
-                    loopStack.push(implNode.getParent());
-                    publishControls();
+                    if (candidate.isNodeType(Type.LOOP)) {
+                        // Replace the standard loop with the implementation on the stack
+                        loopStack.pop();
+                        loopStack.push(implNode.getParent());
+                        publishControls();
+                    }
                 } else {
                     //update segment and element references that were already reported
                     updateEventReferences(eventQueue, null, implSeg.getLink());
@@ -993,31 +1018,27 @@ public class Validator {
         return false;
     }
 
-    void handleImplementationSelected(UsageNode candidate, UsageNode implSeg, ValidationEventHandler handler) {
+    void handleImplementationSelected(Dialect dialect, UsageNode candidate, UsageNode implSeg, ValidationEventHandler handler) {
         implSegmentCandidates.clear();
         implNode = implSeg;
         implSegmentSelected = true;
 
-        /*
-         * NOTE: Validation of prior implementation elements will occur only occur
-         * for prior simple elements and composites (not prior components in the same
-         * composite when the discriminator is a component element and the position
-         * within the composite is > 1).
-         */
+        // Counts of the previous occurrence do not apply. Elements already received are counted below.
+        candidate.resetChildren();
+
         if (this.isComposite()) {
             this.implComposite = implSeg.getChild(this.composite.getIndex());
-            this.implElement = this.implComposite.getChild(this.element.getIndex());
-            checkPreviousSiblings(implSeg, handler);
+            this.implElement = this.implComposite != null ? this.implComposite.getChild(this.element.getIndex()) : null;
+            validateReceivedElements(dialect, candidate, implSeg, handler);
         } else if (this.element != null) {
             // Set implementation when standard element is already set (e.g. via discriminator)
             this.implComposite = null;
             this.implElement = implSeg.getChild(this.element.getIndex());
-            checkPreviousSiblings(implSeg, handler);
+            validateReceivedElements(dialect, candidate, implSeg, handler);
         }
 
         if (candidate.isNodeType(Type.LOOP)) {
             candidate.incrementUsage();
-            candidate.resetChildren();
             implSeg.incrementUsage();
 
             if (candidate.exceedsMaximumUsage(SEGMENT_VERSION)) {
@@ -1033,31 +1054,112 @@ public class Validator {
     }
 
     /**
-     * Validate any implementation elements previously skipped while searching
-     * for the loop discriminator element. Validation of enumerated values specified
-     * by the implementation schema are currently not supported for elements occurring
-     * prior to the discriminator element.
+     * Validate the elements received while searching for the discriminator using
+     * the selected implementation. The values were validated using the standard as
+     * they were received, unless the version was not known.
      *
+     * @param dialect dialect with the current transaction version
+     * @param candidate selected implementation segment or loop
      * @param implSeg selected implementation segment
      * @param handler validation handler
      */
-    void checkPreviousSiblings(UsageNode implSeg, ValidationEventHandler handler) {
-        for (RevalidationNode entry : this.revalidationQueue) {
-            UsageNode std = entry.standard;
-            UsageNode impl = implSeg.getChild(std.getIndex());
+    void validateReceivedElements(Dialect dialect, UsageNode candidate, UsageNode implSeg, ValidationEventHandler handler) {
+        final List<RevalidationNode> received = new ArrayList<>(revalidationQueue);
+        final int last = received.size() - 1;
+        final boolean discriminated = ((PolymorphicImplementation) candidate.getLink()).getDiscriminator() != null;
+        final UsageNode currentTopLevel = this.isComposite() ? this.composite : this.element;
+        RevalidationNode previous = null;
 
-            validateImplRepetitions(null, impl);
+        revalidationQueue.clear();
+        // Errors of the current element have been handled and do not apply to those received earlier
+        elementErrors.clear();
+        countReceivedElements(received, implSeg);
 
-            if (std.isUsed()) {
-                validateImplUnusedElementBlank(std, impl, true);
+        for (int i = 0; i <= last; i++) {
+            final RevalidationNode entry = received.get(i);
+            final UsageNode topLevel = entry.getTopLevelElement();
+            final UsageNode implTopLevel = implSeg.getChild(topLevel.getIndex());
+
+            entry.impl = getImplElement(implSeg, entry);
+
+            if (entry.isComponent() && implTopLevel == null) {
+                if (entry.data != null && !entry.isSameOccurrence(previous)) {
+                    reportUnusedComposite(entry, handler);
+                }
             } else {
-                validateDataElementRequirement(null, std, impl, entry.location);
+                // The discriminator is the last element received, and is known to have a valid value
+                validateReceivedElement(dialect, entry, discriminated && i == last && entry.standard == this.element);
+            }
+
+            if (topLevel != currentTopLevel && (i == last || topLevel != received.get(i + 1).getTopLevelElement())) {
+                // There are no more repetitions. The current element may still be repeated.
+                validateImplRepetitions(null, implTopLevel);
             }
 
             handleRevalidatedElementErrors(entry, elementErrors, handler);
+
+            if (entry.data != null) {
+                previous = entry;
+
+                if (!entry.validated) {
+                    revalidationQueue.add(entry); // Until the version is known
+                }
+            }
+        }
+    }
+
+    void validateReceivedElement(Dialect dialect, RevalidationNode entry, boolean isDiscriminator) {
+        if (entry.data == null) {
+            validateDataElementRequirement(null, entry.standard, entry.impl, entry.location);
+        } else if (validateImplUnusedElementBlank(entry.standard, entry.impl, true)
+                && entry.validated && !entry.rejected && !isDiscriminator) {
+            validateImplElementValue(dialect, entry.standard, entry.impl, entry.data);
+        }
+    }
+
+    /** Report the composite once, rather than each of its components */
+    static void reportUnusedComposite(RevalidationNode component, ValidationEventHandler handler) {
+        handler.elementError(IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT.getCategory(),
+                             IMPLEMENTATION_UNUSED_DATA_ELEMENT_PRESENT,
+                             component.getTopLevelElement().getLink(),
+                             "",
+                             component.location.getElementPosition(),
+                             -1,
+                             component.location.getElementOccurrence());
+    }
+
+    /** Count the use of the implementation's elements that could not be counted as they were received */
+    static void countReceivedElements(List<RevalidationNode> received, UsageNode implSeg) {
+        RevalidationNode previous = null;
+
+        for (RevalidationNode entry : received) {
+            if (entry.isComponent() && !entry.isSameOccurrence(previous)) {
+                final UsageNode implComposite = implSeg.getChild(entry.getTopLevelElement().getIndex());
+
+                if (implComposite != null) {
+                    implComposite.incrementUsage();
+                    implComposite.resetChildren();
+                }
+            }
+
+            final UsageNode impl = getImplElement(implSeg, entry);
+
+            if (entry.data != null && impl != null) {
+                impl.incrementUsage();
+            }
+
+            previous = entry;
+        }
+    }
+
+    static UsageNode getImplElement(UsageNode implSeg, RevalidationNode entry) {
+        final UsageNode implTopLevel = implSeg.getChild(entry.getTopLevelElement().getIndex());
+
+        if (entry.isComponent() && implTopLevel != null) {
+            return implTopLevel.getChild(entry.standard.getIndex());
         }
 
-        revalidationQueue.clear();
+        return implTopLevel;
     }
 
     boolean isMatch(PolymorphicImplementation implType, StreamEvent currentEvent) {
@@ -1119,16 +1221,22 @@ public class Validator {
         }
     }
 
+    static EDITypeImplementation getImplementation(List<EDITypeImplementation> sequence, int index) {
+        return index < sequence.size() ? sequence.get(index) : null;
+    }
+
     static void updateReference(StreamEvent event, SegmentImplementation override) {
         final List<EDITypeImplementation> implElements = override.getSequence();
         final Location location = event.getLocation();
         final int elementIndex = location.getElementPosition() - 1;
         final int componentIndex = location.getComponentPosition() - 1;
-        EDITypeImplementation element = implElements.get(elementIndex);
+        EDITypeImplementation element = getImplementation(implElements, elementIndex);
 
         if (componentIndex > -1) {
-            CompositeImplementation composite = (CompositeImplementation) implElements.get(elementIndex);
-            element = composite.getSequence().get(componentIndex);
+            // The implementation may not use the composite or the component
+            element = element instanceof CompositeImplementation
+                    ? getImplementation(((CompositeImplementation) element).getSequence(), componentIndex)
+                    : null;
         }
 
         if (element != null) {
@@ -1352,13 +1460,19 @@ public class Validator {
             }
         }
 
-        if ((version.isEmpty() && this.element.hasVersions()) || isPendingDiscrimination()) {
+        if (version.isEmpty() && this.element.hasVersions()) {
             // This element value can not be validated until the version is determined
-            revalidationQueue.add(new RevalidationNode(this.element, this.implElement, value, position));
+            revalidationQueue.add(new RevalidationNode(this.element, this.implElement, value, position, false, false));
             return;
         }
 
         validateElementValue(dialect, position, this.element, this.implElement, value, formattedValue);
+
+        if (isPendingDiscrimination()) {
+            // The standard applies to all implementations, the remainder is validated once one is selected
+            final CharSequence written = this.formatElements && formattedValue != null ? formattedValue : value;
+            revalidationQueue.add(new RevalidationNode(this.element, this.implElement, written, position, true, !elementErrors.isEmpty()));
+        }
     }
 
     /**
@@ -1380,6 +1494,10 @@ public class Validator {
         elementErrors.clear();
 
         for (RevalidationNode entry : revalidationQueue) {
+            if (entry.validated) {
+                continue; // No implementation was selected
+            }
+
             if (entry.data != null) {
                 validateElementValue(dialect, entry.location, entry.standard, entry.impl, entry.data, formattedValue);
             } else {
@@ -1423,14 +1541,19 @@ public class Validator {
         }
 
         if (errors.isEmpty() && implSegmentSelected && implElement != null) {
-            implElement.validate(dialect, value, errors);
+            validateImplElementValue(dialect, element, implElement, value);
+        }
+    }
 
-            for (EDIStreamValidationError error : errors) {
-                if (error == INVALID_CODE_VALUE) {
-                    error = IMPLEMENTATION_INVALID_CODE_VALUE;
-                }
-                elementErrors.add(new UsageError(element, error));
+    void validateImplElementValue(Dialect dialect, UsageNode element, UsageNode implElement, CharSequence value) {
+        List<EDIStreamValidationError> errors = new ArrayList<>();
+        implElement.validate(dialect, value, errors);
+
+        for (EDIStreamValidationError error : errors) {
+            if (error == INVALID_CODE_VALUE) {
+                error = IMPLEMENTATION_INVALID_CODE_VALUE;
             }
+            elementErrors.add(new UsageError(element, error));
         }
     }
 
