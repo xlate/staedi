@@ -712,6 +712,33 @@ class SchemaReaderSEFTest {
     }
 
     @Test
+    void testLoopNamedAsElementType() throws Exception {
+        // The type of element 1 is also named E0001
+        Schema schema = read(X12_HEADER + ".SETS\n850={E0001:1[AAA,M]}[!BBB]\n.SEGS\nAAA=[1]\nBBB=[1]\n.ELMS\n1=AN,1,5");
+        assertEquals(Collections.emptyList(), validate(schema, "AAA*1", "BBB*1"));
+        assertEquals(Collections.singletonList("E0001"), readLoops(schema, "AAA*1", "BBB*1"));
+    }
+
+    @Test
+    void testAlphabeticElementWithCodes() throws Exception {
+        String sef = X12_HEADER + ".SETS\n850=[AAA][BBB]\n.SEGS\nAAA=[1]\nBBB=[1]\n.ELMS\n1=A,1,5\n.CODES\n";
+        // Any code is allowed in AAA
+        Schema schema = read(sef + "1=A%[]+850/1///1[A]+850/2///1");
+        assertEquals(Collections.emptyList(), validate(schema, "AAA*B", "BBB*A"));
+        assertEquals(Arrays.asList("INVALID_CHARACTER_DATA@AAA1", "IMPLEMENTATION_INVALID_CODE_VALUE@BBB1"),
+                     validate(schema, "AAA*1", "BBB*B"));
+        assertEquals(Collections.singletonList("INVALID_CODE_VALUE@AAA1"), validate(read(sef + "1=A"), "AAA*B"));
+    }
+
+    @Test
+    void testOptionalDiscriminatorMissing() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n850=[AAA][AAA@2]\n.SEGS\nAAA=[1,M][2]\n.ELMS\n1=AN,1,5\n2=ID,1,2"
+                + "\n.CODES\n2=X,Y%[X]+850/1///2[Y]+850/2///2");
+        assertEquals(Collections.emptyList(), validate(schema, "AAA*1*X", "AAA*1*Y"));
+        assertEquals(Collections.singletonList("IMPLEMENTATION_UNUSED_SEGMENT_PRESENT@AAA"), validate(schema, "AAA*1"));
+    }
+
+    @Test
     void testAlternateLoopsWithoutDistinctCodesUseStandard() throws Exception {
         Schema schema = read(X12_HEADER + ".SETS\n850={:1[AAA,M][BBB]}{:1-20[AAA,M][BBB]}"
                 + "\n.SEGS\nAAA=[1][C1]\nBBB=[1]\n.COMS\nC1=[1][1]\n.ELMS\n1=AN,1,5");

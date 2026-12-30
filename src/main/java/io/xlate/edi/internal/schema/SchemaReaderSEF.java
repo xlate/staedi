@@ -325,7 +325,7 @@ class SchemaReaderSEF implements SchemaReader {
 
         if (base.isEmpty()) {
             base = loop.tag + "_LOOP";
-        } else if (sections.get(SEGS).containsKey(base) || sections.get(COMS).containsKey(base)) {
+        } else if (isOtherTypeId(base)) {
             base = base + "_LOOP";
         }
 
@@ -336,6 +336,12 @@ class SchemaReaderSEF implements SchemaReader {
         }
 
         return id;
+    }
+
+    private boolean isOtherTypeId(String id) {
+        return sections.get(SEGS).containsKey(id)
+                || sections.get(COMS).containsKey(id)
+                || sections.get(ELMS).keySet().stream().map(SchemaReaderSEF::elementTypeId).anyMatch(id::equals);
     }
 
     private EDIType getSegment(String tag, SEFRecord referrer) {
@@ -536,9 +542,13 @@ class SchemaReaderSEF implements SchemaReader {
 
     // Element dictionary
 
+    /** Prefixed and padded because identifiers such as '1' would otherwise be the same as segment 'E1' */
+    private static String elementTypeId(String id) {
+        return "E" + ("0000" + id).substring(Math.min(id.length(), 4));
+    }
+
     private EDIType getElement(String id, SEFRecord referrer) {
-        // Prefixed and padded because identifiers such as '1' would otherwise be the same as segment 'E1'
-        final String typeId = "E" + ("0000" + id).substring(Math.min(id.length(), 4));
+        final String typeId = elementTypeId(id);
 
         if (types.containsKey(typeId)) {
             return types.get(typeId);
@@ -549,8 +559,8 @@ class SchemaReaderSEF implements SchemaReader {
         Base base = elementBase(typeCode, sections.get(ELMS).get(id));
         int scale = -1;
 
-        if ((base == Base.STRING || base == Base.ALPHABETIC) && getCodes(id).hasCodes()) {
-            // Elements of any type may have codes, but they are only validated for identifiers
+        if (base == Base.STRING && getCodes(id).hasCodes()) {
+            // Elements of any type may have codes, but they are not validated for strings
             base = Base.IDENTIFIER;
         }
 

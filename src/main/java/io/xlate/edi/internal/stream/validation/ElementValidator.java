@@ -18,6 +18,7 @@ package io.xlate.edi.internal.stream.validation;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import io.xlate.edi.internal.stream.tokenization.Dialect;
 import io.xlate.edi.schema.EDISimpleType;
@@ -78,6 +79,18 @@ abstract class ElementValidator {
         }
 
         return true;
+    }
+
+    protected static void validateCode(Dialect dialect,
+                                       EDISimpleType element,
+                                       CharSequence value,
+                                       List<EDIStreamValidationError> errors) {
+
+        Set<String> valueSet = element.getValueSet(dialect.getTransactionVersionString());
+
+        if (!valueSet.isEmpty() && !valueSet.contains(value.toString())) {
+            errors.add(EDIStreamValidationError.INVALID_CODE_VALUE);
+        }
     }
 
     abstract void validate(Dialect dialect,
