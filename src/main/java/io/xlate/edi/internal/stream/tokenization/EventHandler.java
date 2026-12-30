@@ -39,4 +39,11 @@ public interface EventHandler extends ElementDataHandler, ValidationEventHandler
         return false;
     }
 
+    /**
+     * Discard the events that have not been given to the application.
+     */
+    default void resetEvents() {
+        // No events are held by default
+    }
+
 }

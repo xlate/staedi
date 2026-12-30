@@ -573,6 +573,7 @@ public class Lexer {
         invalidate(); // Reading may not continue
         buffer.clear();
         clearQueues();
+        handler.resetEvents(); // The start of the segment is not given to the application
         return error(EDIException.VALUE_LIMIT_EXCEEDED, "limit is " + MAX_HELD_VALUES);
     }
 

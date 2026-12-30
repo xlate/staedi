@@ -131,6 +131,23 @@ class MalformedInputTest {
     }
 
     @Test
+    void testEventsOfRejectedSegmentNotReturned() throws Exception {
+        EDIStreamReader reader = EDIInputFactory.newFactory()
+                .createEDIStreamReader(stream(ISA + GS + "ST" + repeat("*1", 1001) + "~SE*2*0001~" + TRAILERS));
+
+        EDIStreamException first = assertThrows(EDIStreamException.class, () -> {
+            while (true) {
+                reader.next();
+            }
+        });
+        assertTrue(first.getMessage().contains("EDIE006"));
+        assertEquals("ST", first.getLocation().getSegmentTag());
+        assertEquals(1001, first.getLocation().getElementPosition());
+        assertThrows(EDIStreamException.class, reader::next);
+        assertThrows(EDIStreamException.class, reader::next);
+    }
+
+    @Test
     void testManyNestedLevelsClosedInOrder() throws Exception {
         Schema schema = SchemaFactory.newFactory().createSchema(getClass().getResource(HL_SCHEMA));
         StringBuilder edi = new StringBuilder(ISA + GS + "ST*837*0001*005010X222~BHT*0019*00*1*20050812*1953*CH~HL*1**20*1~");
@@ -185,19 +202,43 @@ class MalformedInputTest {
         readWrapped(transactionType);
     }
 
-    @Test
-    void testComponentPositionLimit() throws Exception {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
+    static StaEDIXMLStreamWriter compositeWriter(ByteArrayOutputStream output) throws Exception {
         StaEDIXMLStreamWriter writer = new StaEDIXMLStreamWriter(EDIOutputFactory.newFactory().createEDIStreamWriter(output));
         writer.writeStartDocument();
         writer.writeStartElement(EDINamespaces.LOOPS, "INTERCHANGE");
         writer.writeStartElement(EDINamespaces.SEGMENTS, "UNB");
         writer.writeStartElement(EDINamespaces.COMPOSITES, "UNB01");
+        return writer;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "UNB01-101", "UNB01-2147483647" })
+    void testSkippedComponentLimit(String name) throws Exception {
+        StaEDIXMLStreamWriter writer = compositeWriter(new ByteArrayOutputStream());
         XMLStreamException thrown = assertThrows(XMLStreamException.class,
-                                                 () -> writer.writeStartElement(EDINamespaces.ELEMENTS, "UNB01-100"));
-        assertEquals(String.format(StaEDIXMLStreamWriter.MSG_INVALID_COMPONENT_POSITION, "{urn:xlate.io:staedi:names:elements}UNB01-100"),
+                                                 () -> writer.writeStartElement(EDINamespaces.ELEMENTS, name));
+        assertEquals(String.format(StaEDIXMLStreamWriter.MSG_INVALID_COMPONENT_POSITION, "{urn:xlate.io:staedi:names:elements}" + name),
                      thrown.getMessage());
-        writer.writeStartElement(EDINamespaces.ELEMENTS, "UNB01-99");
+        writer.writeStartElement(EDINamespaces.ELEMENTS, "UNB01-100"); // 99 are skipped
+    }
+
+    @Test
+    void testManyComponentsWritten() throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        StaEDIXMLStreamWriter writer = compositeWriter(output);
+
+        for (int i = 1; i <= 150; i++) {
+            writer.writeStartElement(EDINamespaces.ELEMENTS, String.format("UNB01-%02d", i));
+            writer.writeCharacters("A");
+            writer.writeEndElement();
+        }
+
+        writer.writeEndElement();
+        writer.writeStartElement(EDINamespaces.ELEMENTS, "UNB02");
+        writer.writeCharacters("B");
+        writer.writeEndElement();
+        writer.flush();
+        assertTrue(output.toString("UTF-8").startsWith("UNB+" + repeat("A:", 149) + "A+B"), output::toString);
     }
 
     static JsonParser jsonParser(String segment, String dataType) throws Exception {

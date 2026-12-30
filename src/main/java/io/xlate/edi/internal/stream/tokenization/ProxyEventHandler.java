@@ -125,6 +125,7 @@ public class ProxyEventHandler implements EventHandler {
         }
     }
 
+    @Override
     public void resetEvents() {
         eventPool.addAll(eventQueue);
         eventQueue.clear();
