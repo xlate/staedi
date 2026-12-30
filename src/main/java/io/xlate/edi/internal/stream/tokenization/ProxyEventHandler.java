@@ -522,12 +522,18 @@ public class ProxyEventHandler implements EventHandler {
     }
 
     void completeLevel(StreamEvent successor, String parentId) {
+        int position = -1; // Found once, each completed level is then placed directly before the successor
+
         while (!openLevels.isEmpty() && !openLevels.getLast().isParentOf(parentId)) {
             HierarchicalLevel completed = openLevels.removeLast();
             completed.event.location.set(location);
             completed.event.location.clearSegmentLocations(true);
 
-            eventQueue.add(eventQueue.indexOf(successor), completed.event);
+            if (position < 0) {
+                position = eventQueue.indexOf(successor);
+            }
+
+            eventQueue.add(position++, completed.event);
         }
     }
 
