@@ -93,6 +93,10 @@ class SEFTransactionReader {
             throw in.error("Loop must begin with a segment");
         }
 
+        if (open.size() > SEFLimits.MAX_DEPTH) {
+            throw in.error("Loops are nested more than " + SEFLimits.MAX_DEPTH + " levels deep");
+        }
+
         if (loopSequence) {
             ordinal++;
             position += increment;

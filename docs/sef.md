@@ -111,6 +111,20 @@ Names, descriptions, and notes (`.TEXT` sections) are not read.
 
 Fixed-length, GENCOD, and TRADACOMS files are rejected with an `EDISchemaException`.
 
+### Size limits
+
+A very small SEF file can describe a structure too large to hold in memory. `createSchema` throws an `EDISchemaException` when a file exceeds any of these limits:
+
+| Content | Limit |
+|---|---|
+| Loops, segments, elements, and components in the transaction, counted everywhere they are used | 250,000 |
+| Codes for all elements in the transaction, including those copied from one code set to another | 500,000 |
+| Comparisons made to merge [repeated loops and segments](#repeated-loops-and-segments) and tell them apart | 50,000,000 |
+| Levels of nested loops, or of nested repeating patterns | 100 |
+| Characters in the identifier of a transaction, segment, composite, or element | 255 |
+
+Codes are counted when they are read and again when complete values are made from them. A code of 32 or more characters counts as more than one. There is no limit on the size of the file itself, so check the size before loading a file from a source that you do not trust.
+
 ### Mandatory segments marked as not used
 
 A guide can mark a segment as not used even though the standard makes it mandatory. For example, `[.TD1,M]` in the `.SETS` section means that `TD1` is mandatory (`M`) in the standard, but the guide does not use it (`.`). StAEDI follows the standard and ignores the "not used" marking. The same applies to loops.

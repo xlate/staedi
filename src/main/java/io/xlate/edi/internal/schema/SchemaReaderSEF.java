@@ -54,9 +54,13 @@ class SchemaReaderSEF implements SchemaReader {
     private final Map<String, EDIType> types = new HashMap<>(100);
     private final Set<String> ignored = new TreeSet<>();
     private final Set<String> loopIds = new HashSet<>();
+    /** Next number to be added to a loop identifier already in use */
+    private final Map<String, Integer> loopNumbers = new HashMap<>();
+    private final SEFLimits limits = new SEFLimits();
     private final Map<String, SEFStructure> definitions = new HashMap<>();
     private final Map<String, SEFElement> elements = new HashMap<>();
     private final Map<String, SEFCodes> codeSets = new HashMap<>();
+    private Set<String> elementTypeIds;
     /** Name of the section being read */
     private String section;
     private boolean initialized = false;
@@ -189,6 +193,10 @@ class SchemaReaderSEF implements SchemaReader {
             throw SEFRecord.error("Expected '=' in " + section + " record", number, 1);
         }
 
+        if (delimiter > SEFLimits.MAX_IDENTIFIER_LENGTH) {
+            throw SEFRecord.error("Identifier is too long in " + section + " record", number, 1);
+        }
+
         // The last of any duplicate definitions takes precedence
         sections.get(section).put(line.substring(0, delimiter), new SEFRecord(line, number, delimiter + 1));
     }
@@ -217,9 +225,10 @@ class SchemaReaderSEF implements SchemaReader {
 
     private void readTransaction() {
         List<SEFNode> nodes = SEFNode.flattenHierarchy(new SEFTransactionReader(sections.get(SETS).get(transactionSet), loopSequence).read());
+        checkSize(nodes);
         allowGuideline(nodes);
         List<EDIReference> references = new ArrayList<>();
-        SEFStandardNode.merge(nodes).forEach(node -> references.add(buildStandard(node)));
+        SEFStandardNode.merge(nodes, limits, sections.get(SETS).get(transactionSet)).forEach(node -> references.add(buildStandard(node)));
 
         StructureType standard = new StructureType(StaEDISchema.TRANSACTION_ID,
                                                    EDIType.Type.TRANSACTION,
@@ -234,7 +243,8 @@ class SchemaReaderSEF implements SchemaReader {
                                                                         this::getStructure,
                                                                         elements::get,
                                                                         this::getCodes,
-                                                                        ignored);
+                                                                        ignored,
+                                                                        limits);
         List<EDITypeImplementation> sequence = builder.buildSequence(nodes);
 
         if (builder.isGuideline()) {
@@ -244,6 +254,36 @@ class SchemaReaderSEF implements SchemaReader {
             implementation.setStandardReference(new Reference(standard, 1, 1));
             types.put(StaEDISchema.IMPLEMENTATION_ID, implementation);
         }
+    }
+
+    /**
+     * Types are repeated everywhere they are used by the implementation, and when
+     * validating, so limit the total before anything is built.
+     */
+    private void checkSize(List<SEFNode> nodes) {
+        for (SEFNode node : nodes) {
+            limits.addItems(1, sections.get(SETS).get(transactionSet));
+
+            if (node.loop) {
+                checkSize(node.children);
+            } else {
+                limits.addItems(countItems(getDefinition(SEGS, node.tag, node.source)), node.source);
+            }
+        }
+    }
+
+    private int countItems(SEFStructure segment) {
+        if (segment.itemCount < 0) {
+            segment.itemCount = segment.entries.size();
+
+            for (SEFStructure.Entry entry : segment.entries) {
+                if (entry.composite) {
+                    segment.itemCount += getDefinition(COMS, entry.id, segment.source).entries.size();
+                }
+            }
+        }
+
+        return segment.itemCount;
     }
 
     /**
@@ -268,7 +308,7 @@ class SchemaReaderSEF implements SchemaReader {
 
         for (int i = 0; i < structure.entries.size(); i++) {
             SEFStructure.Entry entry = structure.entries.get(i);
-            SEFStructure.Entry used = mask != null ? entry.withMask(mask.get(i)) : entry;
+            SEFStructure.Entry used = mask != null ? entry.withMask(SEFStructure.maskEntry(mask, i)) : entry;
             entry.standardMinOccurs = Math.min(entry.standardMinOccurs, used.minOccurs);
 
             if (used.isUsed()) {
@@ -331,17 +371,22 @@ class SchemaReaderSEF implements SchemaReader {
 
         String id = base;
 
-        for (int i = 2; !loopIds.add(id); i++) {
-            id = base + '_' + i;
+        while (!loopIds.add(id)) {
+            id = base + '_' + loopNumbers.merge(base, 2, (number, first) -> number + 1);
         }
 
         return id;
     }
 
     private boolean isOtherTypeId(String id) {
+        if (elementTypeIds == null) {
+            elementTypeIds = new HashSet<>();
+            sections.get(ELMS).keySet().forEach(element -> elementTypeIds.add(elementTypeId(element)));
+        }
+
         return sections.get(SEGS).containsKey(id)
                 || sections.get(COMS).containsKey(id)
-                || sections.get(ELMS).keySet().stream().map(SchemaReaderSEF::elementTypeId).anyMatch(id::equals);
+                || elementTypeIds.contains(id);
     }
 
     private EDIType getSegment(String tag, SEFRecord referrer) {
@@ -379,7 +424,7 @@ class SchemaReaderSEF implements SchemaReader {
         if (definition == null) {
             SEFRecord in = requireDefinition(section, id, referrer);
             definition = new SEFStructure(id, in);
-            readEntries(in, section, definition.entries);
+            readEntries(in, section, definition.entries, 0);
             definition.assignOrdinals();
 
             if (in.accept('+')) {
@@ -399,14 +444,18 @@ class SchemaReaderSEF implements SchemaReader {
         return definition;
     }
 
-    private void readEntries(SEFRecord in, String section, List<SEFStructure.Entry> entries) {
+    private void readEntries(SEFRecord in, String section, List<SEFStructure.Entry> entries, int depth) {
         while (in.hasNext()) {
             if (in.peek() == '[') {
                 entries.add(readEntry(in, section));
             } else if (in.accept('{')) {
+                if (depth == SEFLimits.MAX_DEPTH) {
+                    throw in.error("Patterns are nested more than " + SEFLimits.MAX_DEPTH + " levels deep");
+                }
+
                 int count = in.readNumber();
                 List<SEFStructure.Entry> pattern = new ArrayList<>();
-                readEntries(in, section, pattern);
+                readEntries(in, section, pattern, depth + 1);
                 in.require('}');
 
                 if ((long) count * pattern.size() + entries.size() > 999) {
@@ -616,7 +665,7 @@ class SchemaReaderSEF implements SchemaReader {
 
     private SEFCodes getCodes(String elementId) {
         return codeSets.computeIfAbsent(elementId,
-                                        id -> new SEFCodes(sections.get(CODES).get(id), transactionSet));
+                                        id -> new SEFCodes(sections.get(CODES).get(id), transactionSet, limits));
     }
 
     // Common

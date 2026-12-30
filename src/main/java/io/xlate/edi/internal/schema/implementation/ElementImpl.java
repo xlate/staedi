@@ -1,7 +1,6 @@
 package io.xlate.edi.internal.schema.implementation;
 
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -28,6 +27,11 @@ public class ElementImpl extends BaseImpl<EDISimpleType> implements ElementImple
         this(minOccurs, maxOccurs, typeId, position, -1, -1, values, title, description);
     }
 
+    /**
+     * @param values
+     *            values allowed, which may be shared by many elements and must not
+     *            be modified later
+     */
     @SuppressWarnings("java:S107")
     public ElementImpl(int minOccurs,
             int maxOccurs,
@@ -45,7 +49,7 @@ public class ElementImpl extends BaseImpl<EDISimpleType> implements ElementImple
         this.position = position;
         this.minLength = minLength;
         this.maxLength = maxLength;
-        this.values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
+        this.values = Collections.unmodifiableMap(values);
     }
 
     public ElementImpl(EDIReference standardReference, int position) {

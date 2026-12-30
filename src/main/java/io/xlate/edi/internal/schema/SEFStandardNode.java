@@ -26,7 +26,7 @@ class SEFStandardNode {
     private int position;
     private SEFStandardNode mergedTo;
 
-    private SEFStandardNode(SEFNode node) {
+    private SEFStandardNode(SEFNode node, SEFLimits limits, SEFRecord source) {
         this.loop = node.loop;
         this.tag = node.tag;
         this.loopIds.add(node.id);
@@ -34,7 +34,7 @@ class SEFStandardNode {
         this.minOccurs = node.minOccurs;
         this.maxOccurs = node.maxOccurs;
         this.position = node.position;
-        this.children = merge(node.children);
+        this.children = merge(node.children, limits, source);
     }
 
     /**
@@ -42,18 +42,18 @@ class SEFStandardNode {
      * requires alternates to be consecutive, whereas a standard can not have
      * consecutive loops or segments with the same tag.
      */
-    static List<SEFStandardNode> merge(List<SEFNode> nodes) {
+    static List<SEFStandardNode> merge(List<SEFNode> nodes, SEFLimits limits, SEFRecord source) {
         List<SEFStandardNode> merged = new ArrayList<>(nodes.size());
         SEFStandardNode previous = null;
 
         for (SEFNode node : nodes) {
-            SEFStandardNode current = new SEFStandardNode(node);
+            SEFStandardNode current = new SEFStandardNode(node, limits, source);
             node.setStandard(current);
 
             if (previous != null && previous.isAlternate(current)) {
                 previous.minOccurs = Math.max(previous.minOccurs, current.minOccurs);
                 previous.maxOccurs = (int) Math.min((long) previous.maxOccurs + current.maxOccurs, Integer.MAX_VALUE);
-                previous.mergeContent(current);
+                previous.mergeContent(current, limits, source);
             } else {
                 merged.add(current);
                 previous = current;
@@ -71,12 +71,12 @@ class SEFStandardNode {
         return loop == other.loop && tag.equals(other.tag);
     }
 
-    private void mergeContent(SEFStandardNode other) {
+    private void mergeContent(SEFStandardNode other, SEFLimits limits, SEFRecord source) {
         other.mergedTo = this;
         loopIds.addAll(other.loopIds);
 
         if (loop) {
-            mergeChildren(other.children);
+            mergeChildren(other.children, limits, source);
         }
     }
 
@@ -86,7 +86,7 @@ class SEFStandardNode {
      * present in this loop. Content is only mandatory when that is true of
      * every alternate.
      */
-    private void mergeChildren(List<SEFStandardNode> others) {
+    private void mergeChildren(List<SEFStandardNode> others, SEFLimits limits, SEFRecord source) {
         final int base = children.get(0).position;
         final int otherBase = others.get(0).position;
         final Set<SEFStandardNode> present = new HashSet<>();
@@ -94,6 +94,7 @@ class SEFStandardNode {
 
         for (SEFStandardNode other : others) {
             other.position += base - otherBase;
+            limits.addComparisons(children.size() - index, source);
             int match = findAlternate(other, index);
 
             if (match < 0) {
@@ -107,7 +108,7 @@ class SEFStandardNode {
                 SEFStandardNode child = children.get(match);
                 child.minOccurs = Math.min(child.minOccurs, other.minOccurs);
                 child.maxOccurs = Math.max(child.maxOccurs, other.maxOccurs);
-                child.mergeContent(other);
+                child.mergeContent(other, limits, source);
             }
 
             present.add(children.get(index));

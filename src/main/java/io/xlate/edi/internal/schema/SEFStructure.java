@@ -1,6 +1,7 @@
 package io.xlate.edi.internal.schema;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import io.xlate.edi.schema.EDISyntaxRule;
@@ -17,6 +18,8 @@ class SEFStructure {
     final List<Entry> entries = new ArrayList<>();
     final List<EDISyntaxRule> syntaxRules = new ArrayList<>(2);
     final List<List<MaskEntry>> masks = new ArrayList<>(2);
+    /** Elements and components, negative until counted */
+    int itemCount = -1;
 
     static class Entry {
         String id;
@@ -84,6 +87,8 @@ class SEFStructure {
     }
 
     static class MaskEntry {
+        static final MaskEntry UNUSED = new MaskEntry();
+
         char symbol = '#';
         char requirement = ' ';
         int mask = 0;
@@ -128,8 +133,8 @@ class SEFStructure {
     /**
      * @param number
      *            the number of the mask, starting from one, or zero for none
-     * @return the mask with an entry for each entry of this structure, or null
-     *         when the number is zero
+     * @return the mask, or null when the number is zero. Use
+     *         {@link #maskEntry(List, int)} to get its entries.
      */
     List<MaskEntry> getMask(int number, SEFRecord referrer) {
         if (number == 0) {
@@ -144,7 +149,7 @@ class SEFStructure {
     }
 
     static List<MaskEntry> readMask(SEFRecord in, int size) {
-        List<MaskEntry> mask = new ArrayList<>(size);
+        List<MaskEntry> mask = new ArrayList<>();
 
         while (in.hasNext() && in.peek() != ',') {
             if (mask.size() == size) {
@@ -153,12 +158,14 @@ class SEFStructure {
             mask.add(readMaskEntry(in));
         }
 
-        // Unused entries are omitted from the end of a mask
-        while (mask.size() < size) {
-            mask.add(new MaskEntry());
-        }
+        return mask.isEmpty() ? Collections.emptyList() : mask;
+    }
 
-        return mask;
+    /**
+     * Unused entries are omitted from the end of a mask
+     */
+    static MaskEntry maskEntry(List<MaskEntry> mask, int index) {
+        return index < mask.size() ? mask.get(index) : MaskEntry.UNUSED;
     }
 
     private static MaskEntry readMaskEntry(SEFRecord in) {

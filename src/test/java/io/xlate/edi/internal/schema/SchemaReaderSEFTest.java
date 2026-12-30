@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -15,6 +16,7 @@ import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -42,7 +44,9 @@ import io.xlate.edi.schema.Schema;
 import io.xlate.edi.schema.SchemaFactory;
 import io.xlate.edi.schema.implementation.Discriminator;
 import io.xlate.edi.schema.implementation.EDITypeImplementation;
+import io.xlate.edi.schema.implementation.ElementImplementation;
 import io.xlate.edi.schema.implementation.LoopImplementation;
+import io.xlate.edi.schema.implementation.SegmentImplementation;
 import io.xlate.edi.stream.EDIInputFactory;
 import io.xlate.edi.stream.EDIStreamEvent;
 import io.xlate.edi.stream.EDIStreamReader;
@@ -780,7 +784,7 @@ class SchemaReaderSEFTest {
             "[AY:BB]+100/1///1                | AY,AZ,BA,BB",
             "[*]                               | 1,2,3,4" })
     void testCodeSets(String codeSets, String expected) {
-        SEFCodes codes = new SEFCodes(new SEFRecord("1:4%" + codeSets, 1, 0), "100");
+        SEFCodes codes = new SEFCodes(new SEFRecord("1:4%" + codeSets, 1, 0), "100", new SEFLimits());
         assertEquals(new HashSet<>(Arrays.asList(expected.split(","))),
                      codes.getValues("100/1///1", "//AAA//1", "///1/").keySet());
     }
@@ -789,7 +793,7 @@ class SchemaReaderSEFTest {
     void testPartitionedCodeSets() {
         // Example from the SEF specification
         SEFCodes codes = new SEFCodes(new SEFRecord("AMM,AMP,BAG,BAL,SLP,SRW,WRP|01,04,07,10,48:55"
-                + "%[AMM,AMP|01,07,50,53]+1/1///1[#1|SLP]+1/2///1[#2|MIX,SRW|54]+1/3///1", 1, 0), "1");
+                + "%[AMM,AMP|01,07,50,53]+1/1///1[#1|SLP]+1/2///1[#2|MIX,SRW|54]+1/3///1", 1, 0), "1", new SEFLimits());
         assertEquals(2 + 2 * 4, codes.getValues("1/1///1").size());
         assertEquals(3 + 3 * 4, codes.getValues("1/2///1").size());
         assertEquals(5 + 5 * 5, codes.getValues("1/3///1").size());
@@ -799,7 +803,7 @@ class SchemaReaderSEFTest {
 
     @Test
     void testEmptyCodeSetAllowsAnyValue() {
-        SEFCodes codes = new SEFCodes(new SEFRecord("1:4%[]+1/1///1", 1, 0), "1");
+        SEFCodes codes = new SEFCodes(new SEFRecord("1:4%[]+1/1///1", 1, 0), "1", new SEFLimits());
         assertTrue(codes.getValues("1/1///1").isEmpty());
         assertTrue(codes.getStandardValues().isEmpty());
         assertEquals(4, codes.getValues("1/2///1").size());
@@ -846,6 +850,127 @@ class SchemaReaderSEFTest {
             "N3*2 MAIN STREET",
             "REF*SY*987654321"
     };
+
+    // Small files that describe very large structures
+
+    static final String TEXT_ELEMENT = "\n.ELMS\n1=AN,1,5\n";
+
+    static void assertRejected(String message, String sef) {
+        EDISchemaException thrown = assertTimeoutPreemptively(Duration.ofSeconds(20),
+                                                              () -> assertThrows(EDISchemaException.class, () -> read(sef)));
+        assertTrue(thrown.getMessage().contains(message), thrown.getMessage());
+    }
+
+    static String repeat(String value, int count) {
+        return String.join("", Collections.nCopies(count, value));
+    }
+
+    static String codes(String codes) {
+        return X12_HEADER + ".SETS\n100=[AAA]\n.SEGS\nAAA=[1]" + TEXT_ELEMENT + ".CODES\n1=" + codes;
+    }
+
+    @Test
+    void testDictionaryCodesShared() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n100=[AAA*1]\n.SEGS\nAAA={999[1]},." + TEXT_ELEMENT
+                + ".CODES\n1=00000:99998");
+        LoopImplementation transaction = (LoopImplementation) schema.getImplementation();
+        SegmentImplementation segment = (SegmentImplementation) transaction.getSequence().get(0);
+        assertEquals(99_999, ((ElementImplementation) segment.getSequence().get(0)).getValueSet().size());
+
+        // Fails for lack of memory when each element has its own copy
+        Schema unmasked = read(X12_HEADER + ".SETS\n100=[AAA]\n.SEGS\nAAA={999[1]}" + TEXT_ELEMENT
+                + ".CODES\n1=00000:99998");
+        assertNull(unmasked.getImplementation());
+    }
+
+    @Test
+    void testTotalCodesLimited() {
+        assertRejected("Too many code values", codes("00000:99998" + repeat("|A", 20)));
+        assertRejected("Too many code values", codes("00000:99998%" + repeat("[*]", 20)));
+        assertRejected("Too many code values", codes("A%" + repeat("[-00000:99998]", 20)));
+        assertRejected("Too many code values", codes("0000:9999|" + repeat("A", 10_000)));
+    }
+
+    @Test
+    void testCodeSetSharedByLocations() throws Exception {
+        StringBuilder locations = new StringBuilder("0000:9999%[*{X}]");
+        for (int i = 1; i <= 500; i++) {
+            locations.append("+100/").append(i).append("///1");
+        }
+        EDISimpleType element = (EDISimpleType) read(codes(locations.toString())).getType("E0001");
+        assertEquals(10_001, element.getValueSet().size());
+    }
+
+    @Test
+    void testCodeComparisonsLimited() {
+        // Every element has the same ordinal number, and the last code is the only one in common
+        String sef = X12_HEADER + ".SETS\n100=[AAA@1][AAA@2]\n.SEGS\nAAA={999[1@5]}" + TEXT_ELEMENT
+                + ".CODES\n1=A%[00000:59998,Z]+100/1///5[A0000:F9998,Z]+100/2///5";
+        assertRejected("Too many comparisons between alternates", sef);
+    }
+
+    @Test
+    void testMergeComparisonsLimited() {
+        StringBuilder sets = new StringBuilder();
+        StringBuilder segments = new StringBuilder();
+        for (String prefix : Arrays.asList("B", "C")) {
+            sets.append("{[AAA]");
+            for (int i = 0; i < 10_000; i++) {
+                sets.append('[').append(prefix).append(i).append(']');
+                segments.append(prefix).append(i).append("=[1]\n");
+            }
+            sets.append('}');
+        }
+        assertRejected("Too many comparisons between alternates",
+                       X12_HEADER + ".SETS\n100=" + sets + "\n.SEGS\nAAA=[1]\n" + segments + TEXT_ELEMENT);
+    }
+
+    @Test
+    void testTotalItemsLimited() {
+        String dictionary = "\n.SEGS\nAAA={999[C1]}\nBBB=[1]\n.COMS\nC1={999[1]}" + TEXT_ELEMENT;
+        assertRejected("more than 250000 loops, segments, and elements", X12_HEADER + ".SETS\n100=[AAA]" + dictionary);
+        assertRejected("more than 250000 loops, segments, and elements",
+                       X12_HEADER + ".SETS\n100=" + repeat("{[BBB]}", 90_000) + dictionary);
+    }
+
+    @Test
+    void testNestingLimited() throws Exception {
+        String segments = "\n.SEGS\nAAA=[1]" + TEXT_ELEMENT;
+        assertNotNull(read(X12_HEADER + ".SETS\n100=" + repeat("{[AAA]", 100) + repeat("}", 100) + segments));
+        assertRejected("Loops are nested more than 100 levels deep",
+                       X12_HEADER + ".SETS\n100=" + repeat("{[AAA]", 101) + repeat("}", 101) + segments);
+
+        String pattern = X12_HEADER + ".SETS\n100=[AAA]\n.SEGS\nAAA=";
+        assertNotNull(read(pattern + repeat("{1", 100) + "[1]" + repeat("}", 100) + TEXT_ELEMENT));
+        assertRejected("Patterns are nested more than 100 levels deep",
+                       pattern + repeat("{1", 101) + "[1]" + repeat("}", 101) + TEXT_ELEMENT);
+    }
+
+    @Test
+    void testManyLoopsWithSameFirstSegment() {
+        String sef = X12_HEADER + ".SETS\n100=" + repeat("{[AAA]}{[BBB]}", 25_000) + DICTIONARY;
+        Schema schema = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> read(sef));
+        assertTrue(schema.getType("AAA_LOOP_25000") instanceof EDIComplexType);
+        assertNull(schema.getType("AAA_LOOP_25001"));
+    }
+
+    @Test
+    void testGeneratedLoopNameAlreadyUsed() throws Exception {
+        Schema schema = read(X12_HEADER + ".SETS\n100={AAA_LOOP_2[AAA]}{[BBB]}{[AAA]}{[BBB]}{[AAA]}" + DICTIONARY);
+        assertEquals(Arrays.asList("AAA_LOOP_2:0:1", "BBB_LOOP:0:1", "AAA_LOOP:0:1", "BBB_LOOP_2:0:1", "AAA_LOOP_3:0:1"),
+                     describe(schema.getStandard()));
+    }
+
+    @Test
+    void testLongIdentifierRejected() {
+        assertRejected("Identifier is too long in .SEGS record",
+                       X12_HEADER + ".SETS\n100=[AAA]\n.SEGS\n" + repeat("A", 256) + "=[1]" + TEXT_ELEMENT);
+    }
+
+    @Test
+    void testManyEmptyMasks() throws Exception {
+        assertNotNull(read(X12_HEADER + ".SETS\n100=[AAA*2]\n.SEGS\nAAA={999[1]}" + repeat(",", 200_000) + TEXT_ELEMENT));
+    }
 
     static Schema readGuideline() throws EDISchemaException {
         return SchemaFactory.newFactory()

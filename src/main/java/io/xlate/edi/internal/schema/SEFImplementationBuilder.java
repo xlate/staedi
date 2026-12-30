@@ -30,18 +30,21 @@ class SEFImplementationBuilder {
     private final Function<String, SEFElement> dictionary;
     private final Function<String, SEFCodes> codes;
     private final Set<String> ignored;
+    private final SEFLimits limits;
     private boolean guideline = false;
 
     SEFImplementationBuilder(String transactionSet,
             Function<EDIType, SEFStructure> structures,
             Function<String, SEFElement> dictionary,
             Function<String, SEFCodes> codes,
-            Set<String> ignored) {
+            Set<String> ignored,
+            SEFLimits limits) {
         this.transactionSet = transactionSet;
         this.structures = structures;
         this.dictionary = dictionary;
         this.codes = codes;
         this.ignored = ignored;
+        this.limits = limits;
     }
 
     /**
@@ -88,7 +91,7 @@ class SEFImplementationBuilder {
 
         Discriminator[] discriminators = new Discriminator[used.size()];
 
-        if (used.size() > 1 && !findDiscriminators(elements, discriminators)) {
+        if (used.size() > 1 && !findDiscriminators(elements, discriminators, used.get(0).source)) {
             ignored.add("alternates of " + used.get(0).tag + " not identified by distinct codes");
             return Collections.singletonList(buildDefault(standard, 0));
         }
@@ -196,7 +199,7 @@ class SEFImplementationBuilder {
         for (int i = 0; i < structure.entries.size(); i++) {
             SEFStructure.Entry entry = structure.entries.get(i);
             elements.add(buildElement(entry,
-                                      mask != null ? mask.get(i) : null,
+                                      mask != null ? SEFStructure.maskEntry(mask, i) : null,
                                       type.getReferences().get(i),
                                       i + 1,
                                       structure.source,
@@ -294,20 +297,24 @@ class SEFImplementationBuilder {
      * Find the first element with codes that differ for every alternate, using
      * an optional element only when there is no such mandatory element.
      */
-    private static boolean findDiscriminators(List<List<EDITypeImplementation>> alternates, Discriminator[] discriminators) {
-        return findDiscriminators(alternates, discriminators, 1) || findDiscriminators(alternates, discriminators, 0);
+    private boolean findDiscriminators(List<List<EDITypeImplementation>> alternates,
+                                       Discriminator[] discriminators,
+                                       SEFRecord source) {
+        return findDiscriminators(alternates, discriminators, 1, source)
+                || findDiscriminators(alternates, discriminators, 0, source);
     }
 
-    private static boolean findDiscriminators(List<List<EDITypeImplementation>> alternates,
-                                              Discriminator[] discriminators,
-                                              int minOccurs) {
+    private boolean findDiscriminators(List<List<EDITypeImplementation>> alternates,
+                                       Discriminator[] discriminators,
+                                       int minOccurs,
+                                       SEFRecord source) {
 
         for (int i = 0; i < alternates.get(0).size(); i++) {
             EDITypeImplementation first = alternates.get(0).get(i);
             int components = first instanceof CompositeImpl ? ((CompositeImpl) first).getSequence().size() : 0;
 
             for (int c = Math.min(components, 1); c <= components; c++) {
-                if (setDiscriminators(alternates, discriminators, i, c, minOccurs)) {
+                if (setDiscriminators(alternates, discriminators, new ElementPosition(i + 1, c), minOccurs, source)) {
                     return true;
                 }
             }
@@ -316,13 +323,16 @@ class SEFImplementationBuilder {
         return false;
     }
 
-    private static boolean setDiscriminators(List<List<EDITypeImplementation>> alternates,
-                                             Discriminator[] discriminators,
-                                             int elementIndex,
-                                             int componentPosition,
-                                             int minOccurs) {
+    private boolean setDiscriminators(List<List<EDITypeImplementation>> alternates,
+                                      Discriminator[] discriminators,
+                                      ElementPosition position,
+                                      int minOccurs,
+                                      SEFRecord source) {
 
+        final int elementIndex = position.getElementPosition() - 1;
+        final int componentPosition = position.getComponentPosition();
         final Set<String> allCodes = new HashSet<>();
+        Set<String> previous = Collections.emptySet();
 
         for (int i = 0; i < discriminators.length; i++) {
             EDITypeImplementation element = alternates.get(i).get(elementIndex);
@@ -337,12 +347,21 @@ class SEFImplementationBuilder {
 
             Set<String> values = ((ElementImpl) element).getValueSet();
 
-            if (values.isEmpty() || !Collections.disjoint(allCodes, values)) {
+            limits.addComparisons(values.size(), source);
+
+            // Alternates often share the same codes, so compare neighbors before collecting them
+            if (values.isEmpty() || !Collections.disjoint(previous, values)) {
                 return false;
             }
 
-            allCodes.addAll(values);
-            discriminators[i] = new DiscriminatorImpl(new ElementPosition(elementIndex + 1, componentPosition), values);
+            allCodes.addAll(previous);
+
+            if (!Collections.disjoint(allCodes, values)) {
+                return false;
+            }
+
+            previous = values;
+            discriminators[i] = new DiscriminatorImpl(position, values);
         }
 
         return true;

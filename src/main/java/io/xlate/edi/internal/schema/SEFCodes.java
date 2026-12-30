@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,8 +20,11 @@ class SEFCodes {
     static final int MAX_CODES = 100_000;
 
     private final SEFRecord in;
+    private final SEFLimits limits;
     /** Codes in the dictionary; each partition has the codes of the next part of a value */
     private final List<Set<String>> dictionary;
+    /** Values made from the dictionary, shared by every location without a code set */
+    private final Map<String, String> dictionaryValues;
     private final Map<String, String> standardValues;
     private final Map<String, Map<String, String>> attached = new HashMap<>();
 
@@ -29,12 +33,16 @@ class SEFCodes {
      *            record from the .CODES section, or null when there is none
      * @param transactionSet
      *            the code sets attached to other transaction sets are ignored
+     * @param limits
+     *            shared by the codes of every element
      */
-    SEFCodes(SEFRecord in, String transactionSet) {
+    SEFCodes(SEFRecord in, String transactionSet, SEFLimits limits) {
         this.in = in;
+        this.limits = limits;
 
         if (in == null) {
             this.dictionary = Collections.emptyList();
+            this.dictionaryValues = Collections.emptyMap();
             this.standardValues = Collections.emptyMap();
             return;
         }
@@ -45,23 +53,31 @@ class SEFCodes {
             dictionary.add(new LinkedHashSet<>(expand(partition)));
         }
 
-        Map<String, String> values = toValues(dictionary);
+        this.dictionaryValues = toValues(dictionary);
 
         if (in.accept('%')) {
             readCodeSets(transactionSet);
         }
 
-        this.standardValues = mergeStandard(values);
+        this.standardValues = mergeStandard();
     }
 
-    private Map<String, String> mergeStandard(Map<String, String> values) {
-        if (values.isEmpty() || attached.values().stream().anyMatch(Map::isEmpty)) {
+    private Map<String, String> mergeStandard() {
+        if (dictionaryValues.isEmpty() || attached.values().stream().anyMatch(Map::isEmpty)) {
             // Any value is allowed in at least one location; the implementation validates the others
             return Collections.emptyMap();
         }
 
+        if (attached.isEmpty()) {
+            return dictionaryValues;
+        }
+
         // Include codes added by the guideline, which the dictionary does not have
-        attached.values().forEach(values::putAll);
+        final Map<String, String> values = new LinkedHashMap<>(dictionaryValues);
+        // Locations may share a code set
+        final Set<Map<String, String>> codeSets = Collections.newSetFromMap(new IdentityHashMap<>());
+        codeSets.addAll(attached.values());
+        codeSets.forEach(values::putAll);
         return values;
     }
 
@@ -91,7 +107,7 @@ class SEFCodes {
             }
         }
 
-        return toValues(dictionary);
+        return dictionaryValues;
     }
 
     boolean isAttached(String... locations) {
@@ -112,12 +128,14 @@ class SEFCodes {
             List<Set<String>> codeSet = readCodeSet(in.readUntil("]"), codeSets);
             in.require(']');
             codeSets.add(codeSet);
+            Map<String, String> values = null;
 
             while (in.accept('+')) {
                 String location = in.readUntil("+[");
 
                 if (location.startsWith("/") || location.startsWith(transactionSet + '/')) {
-                    attached.put(location, toValues(codeSet));
+                    values = values != null ? values : toValues(codeSet);
+                    attached.put(location, values);
                 }
             }
         }
@@ -167,15 +185,14 @@ class SEFCodes {
         final String codes = localStart < 0 ? text : text.substring(0, localStart);
         final Set<String> result = new LinkedHashSet<>();
 
-        if (codes.startsWith("*")) {
+        if (refersBack || codes.startsWith("*") || codes.startsWith("-")) {
+            limits.addCodes(source, in);
             result.addAll(source);
-        } else if (codes.startsWith("-")) {
-            result.addAll(source);
+        }
+
+        if (codes.startsWith("-")) {
             result.removeAll(expand(codes.substring(1)));
-        } else {
-            if (refersBack) {
-                result.addAll(source);
-            }
+        } else if (!codes.startsWith("*")) {
             result.addAll(expand(codes));
         }
 
@@ -210,6 +227,7 @@ class SEFCodes {
 
             for (String prefix : prefixes) {
                 for (String code : partition) {
+                    limits.addCode(prefix.length() + code.length(), in);
                     combined.add(prefix + code);
                 }
             }
@@ -229,6 +247,7 @@ class SEFCodes {
 
             if (separator < 0) {
                 if (!entry.isEmpty()) {
+                    limits.addCode(entry.length(), in);
                     codes.add(entry);
                 }
             } else {
@@ -245,6 +264,7 @@ class SEFCodes {
         }
 
         String code = first;
+        limits.addCode(code.length(), in);
         codes.add(code);
 
         while (!code.equals(last)) {
@@ -254,6 +274,7 @@ class SEFCodes {
                 throw in.error("Invalid code range [" + entry + ']');
             }
 
+            limits.addCode(code.length(), in);
             codes.add(code);
         }
     }
