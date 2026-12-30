@@ -1,6 +1,7 @@
 package io.xlate.edi.internal.stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -190,10 +191,17 @@ class MalformedInputTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "y><z/><q", "99 a='1'", "a/b", "\u00D7", "\uFFFE" })
+    @ValueSource(strings = { "y><z/><q", "99 a='1'", "a/b", "\u00D7" })
     void testWrapperNameInvalid(String transactionType) {
         XMLStreamException thrown = assertThrows(XMLStreamException.class, () -> readWrapped(transactionType));
         assertTrue(thrown.getMessage().contains("not valid in an XML element name"), thrown::getMessage);
+    }
+
+    /** Not read as input: the test output is logged to the XML test report, which can not have these characters */
+    @ParameterizedTest
+    @ValueSource(ints = { 0x1, 0xD800, 0xFFFE, 0xFFFF })
+    void testNameCharacterInvalid(int character) {
+        assertFalse(StaEDIXMLStreamReader.isNameCharacter(character));
     }
 
     @ParameterizedTest
