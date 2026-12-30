@@ -104,6 +104,7 @@ class SEFTransactionReader {
 
         in.require('{');
         SEFNode loop = new SEFNode(true);
+        loop.source = in;
         loop.id = in.readUntil(":[+-@{}");
 
         if (in.accept(':')) {

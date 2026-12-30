@@ -272,7 +272,7 @@ class SchemaReaderSEF implements SchemaReader {
         }
     }
 
-    private int countItems(SEFStructure segment) {
+    private long countItems(SEFStructure segment) {
         if (segment.itemCount < 0) {
             segment.itemCount = segment.entries.size();
 

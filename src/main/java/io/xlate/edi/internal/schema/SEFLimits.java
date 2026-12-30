@@ -26,7 +26,7 @@ class SEFLimits {
     private long codes = 0;
     private long comparisons = 0;
 
-    void addItems(int count, SEFRecord source) {
+    void addItems(long count, SEFRecord source) {
         items += count;
 
         if (items > MAX_ITEMS) {

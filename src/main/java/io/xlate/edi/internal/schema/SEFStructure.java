@@ -19,7 +19,7 @@ class SEFStructure {
     final List<EDISyntaxRule> syntaxRules = new ArrayList<>(2);
     final List<List<MaskEntry>> masks = new ArrayList<>(2);
     /** Elements and components, negative until counted */
-    int itemCount = -1;
+    long itemCount = -1;
 
     static class Entry {
         String id;

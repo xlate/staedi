@@ -120,10 +120,12 @@ A very small SEF file can describe a structure too large to hold in memory. `cre
 | Loops, segments, elements, and components in the transaction, counted everywhere they are used | 250,000 |
 | Codes for all elements in the transaction, including those copied from one code set to another | 500,000 |
 | Comparisons made to merge [repeated loops and segments](#repeated-loops-and-segments) and tell them apart | 50,000,000 |
+| Elements in a segment or composite that uses a repeating pattern | 999 |
+| Values made by combining the parts of a code, or codes in one range | 100,000 |
 | Levels of nested loops, or of nested repeating patterns | 100 |
 | Characters in the identifier of a transaction, segment, composite, or element | 255 |
 
-Codes are counted when they are read and again when complete values are made from them. A code of 32 or more characters counts as more than one. There is no limit on the size of the file itself, so check the size before loading a file from a source that you do not trust.
+Repeated loops and segments that can't be told apart are counted again, because the implementation has a copy of the standard for them. Codes are counted when they are read and again when complete values are made from them. A code of 32 or more characters counts as more than one. There is no limit on the size of the file itself, so check the size before loading a file from a source that you do not trust.
 
 ### Mandatory segments marked as not used
 

@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.xlate.edi.schema.EDIComplexType;
 import io.xlate.edi.schema.EDIReference;
@@ -901,10 +902,11 @@ class SchemaReaderSEFTest {
         assertEquals(10_001, element.getValueSet().size());
     }
 
-    @Test
-    void testCodeComparisonsLimited() {
+    @ParameterizedTest
+    @ValueSource(strings = { "[AAA@1][AAA@2]", "{[AAA@1]}{[AAA@2]}" })
+    void testCodeComparisonsLimited(String alternates) {
         // Every element has the same ordinal number, and the last code is the only one in common
-        String sef = X12_HEADER + ".SETS\n100=[AAA@1][AAA@2]\n.SEGS\nAAA={999[1@5]}" + TEXT_ELEMENT
+        String sef = X12_HEADER + ".SETS\n100=" + alternates + "\n.SEGS\nAAA={999[1@5]}" + TEXT_ELEMENT
                 + ".CODES\n1=A%[00000:59998,Z]+100/1///5[A0000:F9998,Z]+100/2///5";
         assertRejected("Too many comparisons between alternates", sef);
     }
@@ -931,6 +933,37 @@ class SchemaReaderSEFTest {
         assertRejected("more than 250000 loops, segments, and elements", X12_HEADER + ".SETS\n100=[AAA]" + dictionary);
         assertRejected("more than 250000 loops, segments, and elements",
                        X12_HEADER + ".SETS\n100=" + repeat("{[BBB]}", 90_000) + dictionary);
+        // The product is more than the maximum of an integer
+        assertRejected("more than 250000 loops, segments, and elements",
+                       X12_HEADER + ".SETS\n100=[AAA]\n.SEGS\nAAA=" + repeat("[C1]", 46_341)
+                               + "\n.COMS\nC1=" + repeat("[1]", 46_341) + TEXT_ELEMENT);
+    }
+
+    /**
+     * Each AAA loop is identified by its code, but not the XXX loops within it.
+     * Those have the content of the standard, merged from every XXX loop.
+     */
+    static String nestedDefaults(int count) {
+        StringBuilder sets = new StringBuilder();
+        StringBuilder segments = new StringBuilder();
+        StringBuilder codeSets = new StringBuilder();
+        for (int i = 1; i <= count; i++) {
+            sets.append("{[AAA@").append(i * 10).append("]{[XXX][S").append(i).append("]}{[XXX]}}");
+            segments.append('S').append(i).append("=[2]\n");
+            codeSets.append("[{C").append(i).append("}]+100/").append(i * 10).append("///1");
+        }
+        return X12_HEADER + ".SETS\n100=" + sets + "\n.SEGS\nAAA=[1]\nXXX=[2]\n" + segments
+                + ".ELMS\n1=ID,1,9\n2=AN,1,5\n.CODES\n1=A%" + codeSets;
+    }
+
+    @Test
+    void testDefaultImplementationsLimited() throws Exception {
+        LoopImplementation transaction = (LoopImplementation) read(nestedDefaults(3)).getImplementation();
+        assertEquals(3, transaction.getSequence().size());
+        LoopImplementation inner = (LoopImplementation) ((LoopImplementation) transaction.getSequence().get(0)).getSequence().get(1);
+        assertEquals(4, inner.getSequence().size());
+
+        assertRejected("more than 250000 loops, segments, and elements", nestedDefaults(1_500));
     }
 
     @Test

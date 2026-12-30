@@ -93,7 +93,7 @@ class SEFImplementationBuilder {
 
         if (used.size() > 1 && !findDiscriminators(elements, discriminators, used.get(0).source)) {
             ignored.add("alternates of " + used.get(0).tag + " not identified by distinct codes");
-            return Collections.singletonList(buildDefault(standard, 0));
+            return Collections.singletonList(buildDefault(standard, 0, used.get(0).source));
         }
 
         List<EDITypeImplementation> implementations = new ArrayList<>(used.size());
@@ -369,7 +369,9 @@ class SEFImplementationBuilder {
 
     // Defaults, the same as the standard
 
-    private static EDITypeImplementation buildDefault(EDIReference standard, int position) {
+    private EDITypeImplementation buildDefault(EDIReference standard, int position, SEFRecord source) {
+        // The standard has the content of every alternate, and may be repeated within each of them
+        limits.addItems(1, source);
         EDIType type = standard.getReferencedType();
 
         if (type.isType(EDIType.Type.ELEMENT)) {
@@ -379,7 +381,7 @@ class SEFImplementationBuilder {
         List<EDITypeImplementation> sequence = new ArrayList<>();
 
         for (EDIReference reference : ((EDIComplexType) type).getReferences()) {
-            sequence.add(buildDefault(reference, sequence.size() + 1));
+            sequence.add(buildDefault(reference, sequence.size() + 1, source));
         }
 
         switch (type.getType()) {
