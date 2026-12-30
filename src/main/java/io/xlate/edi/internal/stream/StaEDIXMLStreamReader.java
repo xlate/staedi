@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 import javax.xml.namespace.NamespaceContext;
 import javax.xml.namespace.QName;
@@ -49,6 +50,11 @@ import io.xlate.edi.stream.EDIValidationException;
 final class StaEDIXMLStreamReader implements XMLStreamReader {
 
     private static final Logger LOGGER = Logger.getLogger(StaEDIXMLStreamReader.class.getName());
+
+    /** NameChar of XML 1.0 (Fifth Edition), without the colon that separates a prefix */
+    static final Pattern NAME_CHARACTERS = Pattern.compile("[-.0-9A-Z_a-z\\xB7\\xC0-\\xD6\\xD8-\\xF6\\xF8-\\u037D\\u037F-\\u1FFF"
+            + "\\u200C\\u200D\\u203F\\u2040\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF"
+            + "\\uF900-\\uFDCF\\uFDF0-\\uFFFD\\x{10000}-\\x{EFFFF}]*");
     private static final QName DUMMY_QNAME = new QName("DUMMY");
     private static final QName INTERCHANGE = new QName(EDINamespaces.LOOPS, "INTERCHANGE", prefixOf(EDINamespaces.LOOPS));
     private static final List<String> INTERCHANGE_ATTRIBUTES = Arrays.asList(StaEDIXMLStreamWriter.ATTRIBUTE_STANDARD,
@@ -311,27 +317,9 @@ final class StaEDIXMLStreamReader implements XMLStreamReader {
      * standard, so its first character is always valid.
      */
     private void requireNameCharacters(String name) throws XMLStreamException {
-        if (!name.codePoints().allMatch(StaEDIXMLStreamReader::isNameCharacter)) {
+        if (!NAME_CHARACTERS.matcher(name).matches()) {
             throw new XMLStreamException("Transaction type or version is not valid in an XML element name", this.location);
         }
-    }
-
-    /** NameChar of XML 1.0 (Fifth Edition), without the colon that separates a prefix */
-    static boolean isNameCharacter(int c) {
-        if (c < 0x80) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_';
-        }
-
-        return c == 0xB7
-                || (c >= 0xC0 && c <= 0x37D && c != 0xD7 && c != 0xF7)
-                || (c >= 0x37F && c <= 0x1FFF)
-                || c == 0x200C || c == 0x200D || c == 0x203F || c == 0x2040
-                || (c >= 0x2070 && c <= 0x218F)
-                || (c >= 0x2C00 && c <= 0x2FEF)
-                || (c >= 0x3001 && c <= 0xD7FF)
-                || (c >= 0xF900 && c <= 0xFDCF)
-                || (c >= 0xFDF0 && c <= 0xFFFD)
-                || (c >= 0x10000 && c <= 0xEFFFF);
     }
 
     private void copyBinaryDataToCDataBuilder() throws XMLStreamException {

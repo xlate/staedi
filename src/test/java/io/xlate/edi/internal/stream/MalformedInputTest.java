@@ -201,7 +201,7 @@ class MalformedInputTest {
     @ParameterizedTest
     @ValueSource(ints = { 0x1, 0xD800, 0xFFFE, 0xFFFF })
     void testNameCharacterInvalid(int character) {
-        assertFalse(StaEDIXMLStreamReader.isNameCharacter(character));
+        assertFalse(StaEDIXMLStreamReader.NAME_CHARACTERS.matcher(new String(Character.toChars(character))).matches());
     }
 
     @ParameterizedTest
