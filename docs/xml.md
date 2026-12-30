@@ -63,7 +63,7 @@ Elements use the namespaces defined in `EDINamespaces`. The `INTERCHANGE` elemen
 These properties change the XML produced by the reader:
 
 - `XML_DECLARE_TRANSACTION_XMLNS`: declare namespaces on the `TRANSACTION` element
-- `XML_WRAP_TRANSACTION_CONTENTS`: wrap the transaction body in a `<Standard>-<TransactionCode>-<Version>` element
+- `XML_WRAP_TRANSACTION_CONTENTS`: wrap the transaction body in a `<Standard>-<TransactionCode>-<Version>` element. An `XMLStreamException` is thrown when the code or version has characters that are not allowed in an XML name
 - `XML_USE_SEGMENT_IMPLEMENTATION_CODES`: name segment elements by the `code` attribute in the implementation schema
 
 Set them on the `EDIInputFactory` before creating the reader. See [Configuration](configuration.md#reader-properties-for-xml) for defaults and details.

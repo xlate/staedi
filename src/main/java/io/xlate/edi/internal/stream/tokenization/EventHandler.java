@@ -29,4 +29,14 @@ public interface EventHandler extends ElementDataHandler, ValidationEventHandler
 
     boolean compositeEnd(boolean isNil);
 
+    /**
+     * Determine whether more element values are held, waiting for the remainder of
+     * their segment, than the reader allows.
+     *
+     * @return true when reading may not continue
+     */
+    default boolean isValueLimitExceeded() {
+        return false;
+    }
+
 }

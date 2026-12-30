@@ -60,6 +60,8 @@ public class ProxyEventHandler implements EventHandler {
 
     private final Queue<StreamEvent> eventPool = new ArrayDeque<>();
     private final EventQueue eventQueue = new EventQueue();
+    /** Number of element values received since the queue was last emptied */
+    private int heldValues = 0;
 
     private final Deque<HierarchicalLevel> openLevels = new ArrayDeque<>();
 
@@ -126,6 +128,7 @@ public class ProxyEventHandler implements EventHandler {
     public void resetEvents() {
         eventPool.addAll(eventQueue);
         eventQueue.clear();
+        heldValues = 0;
     }
 
     public EDIStreamEvent getEvent() {
@@ -404,6 +407,10 @@ public class ProxyEventHandler implements EventHandler {
     public boolean elementData(CharSequence text, boolean fromStream) {
         location.incrementElement(false);
 
+        if (fromStream) {
+            heldValues++;
+        }
+
         boolean derivedComposite;
         EDIReference typeReference;
         final boolean compositeFromStream = location.getComponentPosition() > -1;
@@ -462,6 +469,17 @@ public class ProxyEventHandler implements EventHandler {
         }
 
         return !levelCheckPending && eventsReady;
+    }
+
+    @Override
+    public boolean isValueLimitExceeded() {
+        if (heldValues > Lexer.MAX_HELD_VALUES) {
+            return true;
+        }
+
+        // The validator also holds values that have already been given to the application
+        Validator validator = validator();
+        return validator != null && validator.getHeldValueCount() > Lexer.MAX_HELD_VALUES;
     }
 
     boolean selectImplementationIfPending(Validator validator, boolean eventsReadyDefault) {

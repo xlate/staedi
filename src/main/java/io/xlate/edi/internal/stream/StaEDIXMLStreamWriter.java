@@ -27,6 +27,7 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
 
     static final String MSG_INVALID_COMPONENT_NAME = "Invalid component element name or position not given: %s";
     static final String MSG_INVALID_COMPONENT_POSITION = "Invalid/non-numeric component element position: %s";
+    static final int MAX_COMPONENT_POSITION = 99; // Two digits, as for elements
     static final String MSG_INVALID_ELEMENT_NAME = "Invalid element name or position not numeric: %s";
     static final String MSG_ILLEGAL_NONWHITESPACE = "Illegal non-whitespace characters";
 
@@ -82,6 +83,11 @@ final class StaEDIXMLStreamWriter implements XMLStreamWriter {
             try {
                 position = Integer.parseInt(localPart.substring(componentIdx + 1));
             } catch (NumberFormatException e) {
+                throw new XMLStreamException(String.format(MSG_INVALID_COMPONENT_POSITION, name));
+            }
+
+            if (position > MAX_COMPONENT_POSITION) {
+                // An empty component is written for each position that is skipped
                 throw new XMLStreamException(String.format(MSG_INVALID_COMPONENT_POSITION, name));
             }
         } else {
