@@ -24,7 +24,7 @@ StAEDI requires Java 8 or later.
 <dependency>
   <groupId>io.xlate</groupId>
   <artifactId>staedi</artifactId>
-  <version>1.29.0</version>
+  <version>1.29.1</version>
 </dependency>
 ```
 
