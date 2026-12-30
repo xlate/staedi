@@ -72,6 +72,8 @@ Guides often define the same loop several times in a row, for example one `NM1` 
 
 If no element has distinct codes, StAEDI can't tell the definitions apart. It validates them against the standard only, and logs a warning.
 
+A mandatory element is preferred. If only an optional element has distinct codes, data without that element does not match any of the definitions, and is reported as `IMPLEMENTATION_UNUSED_SEGMENT_PRESENT`.
+
 ### Loop names
 
 `reader.getReferenceCode()` returns the name of a loop:
@@ -80,7 +82,7 @@ If no element has distinct codes, StAEDI can't tell the definitions apart. It va
 - Otherwise, the name comes from the first segment, such as `N1_LOOP`.
 - Repeated loops without names are numbered in the order they are defined, such as `N1_LOOP-1` and `N1_LOOP-2`.
 
-If the same name is needed elsewhere in the transaction, a suffix such as `_2` is added.
+If a name taken from the first segment is needed elsewhere in the transaction, a suffix such as `_2` is added. When the file gives several loops the same name, a suffix is added only if the schema has no implementation. Otherwise, each of the loops has the name given by the file.
 
 ### HL loops
 
@@ -90,12 +92,14 @@ Guides usually nest the `HL` loops for each level, but X12 defines a single `HL`
 
 These parts of a guide are not enforced. StAEDI logs a warning when a file contains them:
 
-- Value lists (`.VALREFS` and `.VALLISTS`)
+- Value lists attached to elements (`.VALREFS`)
 - Semantic rules (`.SEMREFS`)
 - "Not used" markings on mandatory segments and loops (see [below](#mandatory-segments-marked-as-not-used))
 
 These are not enforced, and no warning is logged:
 
+- **"Not used" markings on mandatory elements and composites:** the element is still required, and accepted when present. To make it not used, change `M` to `O` in your copy of the SEF file, such as `[.1,O]`, or use `#O` rather than `#` in a mask.
+- **Value lists that no element refers to** (`.VALLISTS` without `.VALREFS`).
 - **Recommended, not recommended, and dependent markings** (`$`, `-`, and `&`): the item is treated as an ordinary part of the standard.
 - **Element repeat counts for one location:** the highest count that the guide allows for the element anywhere the segment is used applies everywhere. A count that the guide lowers has no effect.
 - **Codes for numeric, date, and time elements:** the type and length are validated, but the value is not compared to the codes.
@@ -114,7 +118,7 @@ If your guide does this:
 - Data **without** the segment, as the guide intends, is reported as an error: `MANDATORY_SEGMENT_MISSING`.
 - Data **with** the segment is accepted, although the guide says not to send it.
 
-When the schema is loaded, StAEDI logs a warning that names each segment or loop affected. To accept data without the segment, change `M` to `O` in your copy of the SEF file: `[.TD1,O]`. Data with the segment is then reported as `IMPLEMENTATION_UNUSED_SEGMENT_PRESENT`.
+When the schema is loaded, StAEDI logs a warning that names each segment or loop affected. Those within [repeated loops that can't be told apart](#repeated-loops-and-segments) are not named, because only the standard is used for them. To accept data without the segment, change `M` to `O` in your copy of the SEF file: `[.TD1,O]`. Data with the segment is then reported as `IMPLEMENTATION_UNUSED_SEGMENT_PRESENT`.
 
 ### Differences from the published standard
 
