@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 import javax.xml.namespace.NamespaceContext;
 import javax.xml.namespace.QName;
@@ -49,6 +50,11 @@ import io.xlate.edi.stream.EDIValidationException;
 final class StaEDIXMLStreamReader implements XMLStreamReader {
 
     private static final Logger LOGGER = Logger.getLogger(StaEDIXMLStreamReader.class.getName());
+
+    /** NameChar of XML 1.0 (Fifth Edition), without the colon that separates a prefix */
+    static final Pattern NAME_CHARACTERS = Pattern.compile("[-.0-9A-Z_a-z\\xB7\\xC0-\\xD6\\xD8-\\xF6\\xF8-\\u037D\\u037F-\\u1FFF"
+            + "\\u200C\\u200D\\u203F\\u2040\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF"
+            + "\\uF900-\\uFDCF\\uFDF0-\\uFFFD\\x{10000}-\\x{EFFFF}]*");
     private static final QName DUMMY_QNAME = new QName("DUMMY");
     private static final QName INTERCHANGE = new QName(EDINamespaces.LOOPS, "INTERCHANGE", prefixOf(EDINamespaces.LOOPS));
     private static final List<String> INTERCHANGE_ATTRIBUTES = Arrays.asList(StaEDIXMLStreamWriter.ATTRIBUTE_STANDARD,
@@ -286,7 +292,7 @@ final class StaEDIXMLStreamReader implements XMLStreamReader {
         }
     }
 
-    private void performTransactionWrapping(String readerText) {
+    private void performTransactionWrapping(String readerText) throws XMLStreamException {
         if (withinTransaction && wrapTransactionContents) {
             if (transactionWrapperEnqueued) {
                 if (readerText.equals(this.transactionEndSegment)) {
@@ -296,11 +302,23 @@ final class StaEDIXMLStreamReader implements XMLStreamReader {
             } else {
                 if (!readerText.equals(this.transactionStartSegment)) {
                     String local = ediReader.getStandard() + '-' + ediReader.getTransactionType() + '-' + ediReader.getTransactionVersionString();
+                    requireNameCharacters(local);
                     QName wrapper = new QName(EDINamespaces.LOOPS, local, prefixOf(EDINamespaces.LOOPS));
                     enqueueEvent(START_ELEMENT, wrapper, true);
                     transactionWrapperEnqueued = true;
                 }
             }
+        }
+    }
+
+    /**
+     * The name is built from element values, which may have any character. An XML
+     * serializer writes names without escaping them. The name begins with the
+     * standard, so its first character is always valid.
+     */
+    private void requireNameCharacters(String name) throws XMLStreamException {
+        if (!NAME_CHARACTERS.matcher(name).matches()) {
+            throw new XMLStreamException("Transaction type or version is not valid in an XML element name", this.location);
         }
     }
 

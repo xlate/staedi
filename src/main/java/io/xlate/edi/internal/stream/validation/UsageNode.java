@@ -44,6 +44,8 @@ class UsageNode {
     private final ElementValidator validator;
     private final List<UsageNode> children = new ArrayList<>();
     private int usageCount;
+    /** True when this node or any descendant was used since the last reset. Ancestors of a touched node are touched. */
+    private boolean touched;
 
     // Cache for getChildren(String), which is otherwise recomputed several times per element read
     private String versionedChildrenVersion;
@@ -196,6 +198,10 @@ class UsageNode {
 
     void incrementUsage() {
         usageCount++;
+
+        for (UsageNode node = this; node != null && !node.touched; node = node.parent) {
+            node.touched = true;
+        }
     }
 
     boolean isUsed() {
@@ -232,11 +238,18 @@ class UsageNode {
     }
 
     void reset() {
-        usageCount = 0;
-        resetChildren();
+        if (touched) {
+            usageCount = 0;
+            resetChildren();
+            touched = false;
+        }
     }
 
     void resetChildren() {
+        if (!touched) {
+            return; // Nothing below this node was used
+        }
+
         for (UsageNode node : children) {
             if (node != null) {
                 node.reset();

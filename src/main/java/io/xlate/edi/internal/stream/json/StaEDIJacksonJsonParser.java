@@ -161,7 +161,10 @@ public class StaEDIJacksonJsonParser extends ParserMinimalBase {
 
     @Override
     public BigInteger getBigIntegerValue() throws IOException {
-        return parser.getBigDecimal().toBigInteger();
+        final BigDecimal value = parser.getBigDecimal();
+        // All digits are expanded, so a large exponent would use excessive time and memory
+        streamReadConstraints().validateBigIntegerScale(value.scale());
+        return value.toBigInteger();
     }
 
     @Override

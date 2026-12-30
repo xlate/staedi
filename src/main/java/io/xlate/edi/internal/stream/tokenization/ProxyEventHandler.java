@@ -60,6 +60,8 @@ public class ProxyEventHandler implements EventHandler {
 
     private final Queue<StreamEvent> eventPool = new ArrayDeque<>();
     private final EventQueue eventQueue = new EventQueue();
+    /** Number of element values received since the queue was last emptied */
+    private int heldValues = 0;
 
     private final Deque<HierarchicalLevel> openLevels = new ArrayDeque<>();
 
@@ -123,9 +125,11 @@ public class ProxyEventHandler implements EventHandler {
         }
     }
 
+    @Override
     public void resetEvents() {
         eventPool.addAll(eventQueue);
         eventQueue.clear();
+        heldValues = 0;
     }
 
     public EDIStreamEvent getEvent() {
@@ -404,6 +408,10 @@ public class ProxyEventHandler implements EventHandler {
     public boolean elementData(CharSequence text, boolean fromStream) {
         location.incrementElement(false);
 
+        if (fromStream) {
+            heldValues++;
+        }
+
         boolean derivedComposite;
         EDIReference typeReference;
         final boolean compositeFromStream = location.getComponentPosition() > -1;
@@ -464,6 +472,17 @@ public class ProxyEventHandler implements EventHandler {
         return !levelCheckPending && eventsReady;
     }
 
+    @Override
+    public boolean isValueLimitExceeded() {
+        if (heldValues > Lexer.MAX_HELD_VALUES) {
+            return true;
+        }
+
+        // The validator also holds values that have already been given to the application
+        Validator validator = validator();
+        return validator != null && validator.getHeldValueCount() > Lexer.MAX_HELD_VALUES;
+    }
+
     boolean selectImplementationIfPending(Validator validator, boolean eventsReadyDefault) {
         if (validator != null && validator.isPendingDiscrimination()) {
             return validator.selectImplementation(dialect, eventQueue, this);
@@ -522,12 +541,18 @@ public class ProxyEventHandler implements EventHandler {
     }
 
     void completeLevel(StreamEvent successor, String parentId) {
+        int position = -1; // Found once, each completed level is then placed directly before the successor
+
         while (!openLevels.isEmpty() && !openLevels.getLast().isParentOf(parentId)) {
             HierarchicalLevel completed = openLevels.removeLast();
             completed.event.location.set(location);
             completed.event.location.clearSegmentLocations(true);
 
-            eventQueue.add(eventQueue.indexOf(successor), completed.event);
+            if (position < 0) {
+                position = eventQueue.indexOf(successor);
+            }
+
+            eventQueue.add(position++, completed.event);
         }
     }
 

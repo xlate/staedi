@@ -48,6 +48,13 @@ public class Lexer {
 
     private static final int BYTE_ORDER_MARK = '\uFEFF';
 
+    /**
+     * The most element values, including components and repetitions, that may be
+     * held in memory while more of their segment is needed. This is well above the
+     * size of any segment in use and bounds the memory used by malformed input.
+     */
+    static final int MAX_HELD_VALUES = 1000;
+
     private final Deque<Mode> modes = new ArrayDeque<>();
     private State state = State.INITIAL;
     private int previousInput = 0;
@@ -61,6 +68,8 @@ public class Lexer {
     private final Deque<State> stateQueue = new ArrayDeque<>(20);
     private final Deque<Integer> startQueue = new ArrayDeque<>(20);
     private final Deque<Integer> lengthQueue = new ArrayDeque<>(20);
+    /** Number of element values in the queue */
+    private int queuedValues = 0;
 
     private final InputStream stream;
     private final EventHandler handler;
@@ -511,7 +520,7 @@ public class Lexer {
         return new EDIException(code, location.copy());
     }
 
-    private boolean nextEvent() {
+    private boolean nextEvent() throws EDIException {
         Notifier event = events.peek();
         boolean eventsReady = false;
 
@@ -521,6 +530,10 @@ public class Lexer {
             int start = startQueue.remove();
             int length = lengthQueue.remove();
             eventsReady = event.execute(nextState, start, length);
+
+            if (handler.isValueLimitExceeded()) {
+                throw valueLimitError();
+            }
 
             if (events.isEmpty()) {
                 buffer.clear();
@@ -548,7 +561,24 @@ public class Lexer {
         lengthQueue.add(length);
     }
 
+    private void enqueueValue(Notifier task) throws EDIException {
+        if (++queuedValues > MAX_HELD_VALUES) {
+            throw valueLimitError();
+        }
+
+        enqueue(task, buffer.position());
+    }
+
+    private EDIException valueLimitError() {
+        invalidate(); // Reading may not continue
+        buffer.clear();
+        clearQueues();
+        handler.resetEvents(); // The start of the segment is not given to the application
+        return error(EDIException.VALUE_LIMIT_EXCEEDED, "limit is " + MAX_HELD_VALUES);
+    }
+
     private void clearQueues() {
+        queuedValues = 0;
         events.clear();
         stateQueue.clear();
         startQueue.clear();
@@ -585,7 +615,7 @@ public class Lexer {
 
     private void handleElement() throws EDIException {
         if (previous != State.ELEMENT_END_BINARY) {
-            enqueue(elementTask, buffer.position());
+            enqueueValue(elementTask);
         }
 
         if (inComposite()) {
@@ -598,12 +628,12 @@ public class Lexer {
         enqueue(compositeStartTask, 0);
     }
 
-    private void handleComponent() {
+    private void handleComponent() throws EDIException {
         if (!inComposite()) {
             openComposite();
         }
 
-        enqueue(componentTask, buffer.position());
+        enqueueValue(componentTask);
     }
 
     private boolean inComposite() {
@@ -673,10 +703,18 @@ public class Lexer {
      */
     private boolean element(State state, int start, int length) {
         location.setRepeating(state == State.ELEMENT_REPEAT);
-        return component(state, start, length);
+        return dequeueValue(start, length);
     }
 
     private boolean component(State state, int start, int length) {
+        return dequeueValue(start, length);
+    }
+
+    /**
+     * Give an element or component value from the queue to the handler.
+     */
+    private boolean dequeueValue(int start, int length) {
+        queuedValues--;
         elementHolder.set(buffer.array(), start, length);
         return handler.elementData(elementHolder, true);
     }

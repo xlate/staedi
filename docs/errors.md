@@ -45,6 +45,10 @@ Use an error reporter when you want to collect every problem in a batch and keep
 
 Problems that cannot be recovered from are still thrown as `EDIStreamException`.
 
+## Reading: limits
+
+The reader sometimes holds the elements of a segment in memory until it has read more of the segment, for example in an interchange or transaction header, or until a discriminator is found. It holds at most 1,000 values, counting each element, component, and repetition. An `EDIStreamException` is thrown when a segment exceeds the limit, and the reader cannot continue. Segments that do not need to be held have no such limit.
+
 ## Writing: exceptions and the error reporter
 
 When writing, errors are thrown to the application as `EDIValidationException`. Each call to a write method can produce one or more errors. The first is the exception itself, and the rest are available from `getNextException()`:

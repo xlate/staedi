@@ -207,7 +207,8 @@ abstract class StaEDIJsonParser<E extends Exception> implements Configurable {
         EDIReference referencedType = ediReader.getSchemaTypeReference();
         EDISimpleType elementType = null;
 
-        if (referencedType != null) {
+        // Malformed input may have a simple element where the schema has a composite
+        if (referencedType != null && referencedType.getReferencedType() instanceof EDISimpleType) {
             elementType = (EDISimpleType) referencedType.getReferencedType();
         }
 
@@ -402,6 +403,13 @@ abstract class StaEDIJsonParser<E extends Exception> implements Configurable {
      */
     public long getLong() {
         assertEventValueNumber();
+
+        if (currentNumber.scale() <= -Long.SIZE || currentNumber.precision() <= currentNumber.scale()) {
+            // The low-order 64 bits are zero, or the number is less than one. Older Java versions
+            // first expand the number to all of its digits, which is slow for a large exponent.
+            return 0;
+        }
+
         return currentNumber.longValue();
     }
 

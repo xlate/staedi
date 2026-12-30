@@ -278,6 +278,14 @@ public class Validator {
         implElement = null;
     }
 
+    /**
+     * @return the number of elements held until the version or implementation that
+     *         determines their constraints is known
+     */
+    public int getHeldValueCount() {
+        return revalidationQueue.size();
+    }
+
     public boolean isPendingDiscrimination() {
         return !implSegmentCandidates.isEmpty();
     }
