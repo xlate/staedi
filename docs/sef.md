@@ -2,6 +2,8 @@
 
 Since 1.30.0, StAEDI can use a Standard Exchange Format (SEF) file as a transaction schema. SEF is a text format that EDI tools use to exchange standards and implementation guides. If a trading partner gives you a `.sef` file, you can validate against it without writing an XML schema.
 
+> SEF support is experimental. How SEF files are converted to schemas, and the errors reported when using them, may change in a later release. Please report any problems you find.
+
 StAEDI reads X12 and EDIFACT files as described by [version 1.61 of the SEF specification](https://www.xmlconverters.com/standards/sef/sef161.pdf).
 
 ## Loading a SEF file
