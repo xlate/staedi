@@ -21,8 +21,6 @@ import java.io.InputStream;
 import java.lang.reflect.Array;
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.text.DecimalFormat;
-import java.text.ParsePosition;
 import java.util.ArrayDeque;
 import java.util.Base64;
 import java.util.Map;
@@ -40,6 +38,7 @@ import io.xlate.edi.schema.EDIReference;
 import io.xlate.edi.schema.EDISimpleType;
 import io.xlate.edi.schema.EDISimpleType.Base;
 import io.xlate.edi.stream.EDIInputFactory;
+import io.xlate.edi.stream.EDIStreamConstants.Standards;
 import io.xlate.edi.stream.EDIStreamEvent;
 import io.xlate.edi.stream.EDIStreamReader;
 import io.xlate.edi.stream.EDIValidationException;
@@ -63,9 +62,6 @@ abstract class StaEDIJsonParser<E extends Exception> implements Configurable {
 
     final Queue<Event> eventQueue = new ArrayDeque<>();
     final Queue<String> valueQueue = new ArrayDeque<>();
-
-    final DecimalFormat decimalParser = new DecimalFormat();
-    final ParsePosition decimalPosition = new ParsePosition(0);
 
     Event currentEvent;
     String currentValue;
@@ -166,10 +162,9 @@ abstract class StaEDIJsonParser<E extends Exception> implements Configurable {
                 this.currentNumber = new BigDecimal(unscaled, scale);
             }
         } else {
-            decimalPosition.setIndex(0);
-            decimalParser.setParseBigDecimal(true);
-
-            this.currentNumber = (BigDecimal) decimalParser.parse(text, decimalPosition);
+            // The decimal mark may be a comma in EDIFACT
+            final boolean commaAllowed = Standards.EDIFACT.equals(ediReader.getStandard());
+            this.currentNumber = new BigDecimal(commaAllowed ? text.replace(',', '.') : text);
         }
     }
 

@@ -16,8 +16,10 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import jakarta.json.Json;
@@ -217,6 +219,65 @@ class StaEDIJsonParserTest extends StaEDIReaderTestBase implements JsonParserInv
         Object jsonParser = JsonParserFactory.createJsonParser(ediReader, parserInterface, ediReaderConfig);
         IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> invoke(jsonParser, structureMethod, Object.class));
         assertEquals(message, thrown.getMessage());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+        "jakarta.json.stream.JsonParser         | getBigDecimal",
+        "javax.json.stream.JsonParser           | getBigDecimal",
+        "com.fasterxml.jackson.core.JsonParser  | getDecimalValue",
+    })
+    void testDecimalMarkNotDependentOnLocale(Class<?> parserInterface, String decimalMethod) throws Throwable {
+        final String x12 = "ISA*00*          *00*          *ZZ*ReceiverID     *ZZ*Sender         *050812*1953*^*00501*508121953*0*P*:~"
+                + "GS*AA*ReceiverDept*SenderDept*20200101*000000*1*X*005010~"
+                + "ST*000*0001*005010~"
+                + "INT*1~"
+                + "FLT*12.50~"
+                + "SE*4*0001~"
+                + "GE*1*1~"
+                + "IEA*1*508121953~";
+        final String edifact = "UNB+UNOA:3+SENDER+RECEIVER+200101:0000+1'"
+                + "UNH+1+ORDERS:D:96A:UN'"
+                + "INT+1'"
+                + "FLT+12%s50'"
+                + "UNT+4+1'"
+                + "UNZ+1+1'";
+        final Locale defaultLocale = Locale.getDefault();
+
+        try {
+            for (Locale locale : Arrays.asList(Locale.US, Locale.GERMANY)) {
+                Locale.setDefault(locale);
+
+                assertDecimalValue(parserInterface, decimalMethod, x12);
+                assertDecimalValue(parserInterface, decimalMethod, String.format(edifact, "."));
+                assertDecimalValue(parserInterface, decimalMethod, String.format(edifact, ","));
+                assertDecimalValue(parserInterface, decimalMethod, "UNA:+.? '" + String.format(edifact, "."));
+                assertDecimalValue(parserInterface, decimalMethod, "UNA:+,? '" + String.format(edifact, ","));
+            }
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
+    }
+
+    void assertDecimalValue(Class<?> parserInterface, String decimalMethod, String input) throws Throwable {
+        setupReader(input.getBytes(), "/x12/EDISchema000-numeric-types.xml");
+        Object jsonParser = JsonParserFactory.createJsonParser(ediReader, parserInterface, ediReaderConfig);
+        List<BigDecimal> values = new ArrayList<>();
+        boolean decimalSegment = false;
+
+        while (invoke(jsonParser, "hasNext", Boolean.class)) {
+            String eventName = invoke(jsonParser, "next", Object.class).toString();
+
+            if ("VALUE_STRING".equals(eventName)) {
+                decimalSegment = decimalSegment || "FLT".equals(invoke(jsonParser, "getString", String.class));
+            } else if (decimalSegment && eventName.startsWith("VALUE_NUMBER")) {
+                values.add(invoke(jsonParser, decimalMethod, BigDecimal.class));
+                decimalSegment = false;
+            }
+        }
+
+        invoke(jsonParser, "close", Void.class);
+        assertEquals(Arrays.asList(new BigDecimal("12.50")), values, () -> Locale.getDefault() + ": " + input);
     }
 
     @ParameterizedTest
