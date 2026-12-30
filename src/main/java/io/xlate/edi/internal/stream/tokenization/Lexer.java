@@ -703,10 +703,17 @@ public class Lexer {
      */
     private boolean element(State state, int start, int length) {
         location.setRepeating(state == State.ELEMENT_REPEAT);
-        return component(state, start, length);
+        return dequeueValue(start, length);
     }
 
     private boolean component(State state, int start, int length) {
+        return dequeueValue(start, length);
+    }
+
+    /**
+     * Give an element or component value from the queue to the handler.
+     */
+    private boolean dequeueValue(int start, int length) {
         queuedValues--;
         elementHolder.set(buffer.array(), start, length);
         return handler.elementData(elementHolder, true);
