@@ -80,10 +80,11 @@ class SchemaLimitsTest {
 
     @Test
     void testItemsAtLimit() throws Exception {
-        // One transaction, 249 segments, and 249,747 elements
-        String content = transaction(repeat(SEGMENT, 249)) + segment(repeat(ELEMENT, 1_003));
-        assertEquals(249, read("v4", content).getStandard().getReferences().size());
-        assertRejected(TOO_LARGE, transaction(repeat(SEGMENT, 249)) + segment(repeat(ELEMENT, 1_004)));
+        // Exactly 250,000: one transaction, and 501 segments with 498 elements each
+        String content = transaction(repeat(SEGMENT, 501)) + segment(repeat(ELEMENT, 498));
+        assertEquals(501, read("v4", content).getStandard().getReferences().size());
+        // One more: one transaction, and 500 segments with 499 elements each
+        assertRejected(TOO_LARGE, transaction(repeat(SEGMENT, 500)) + segment(repeat(ELEMENT, 499)));
     }
 
     @Test
