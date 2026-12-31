@@ -25,7 +25,7 @@ import java.util.function.Supplier;
 import io.xlate.edi.schema.EDIReference;
 import io.xlate.edi.schema.EDIType;
 
-class Reference implements EDIReference {
+public class Reference implements EDIReference {
 
     private static final String TOSTRING_FORMAT = "refId: %s, minOccurs: %d, maxOccurs: %d, type: { %s }";
 
@@ -44,11 +44,11 @@ class Reference implements EDIReference {
     private final Supplier<Integer> minOccursDefault = this::getMinOccurs;
     private final Supplier<Integer> maxOccursDefault = this::getMaxOccurs;
 
-    static class Version extends VersionedProperty {
+    public static class Version extends VersionedProperty {
         final Optional<Integer> minOccurs;
         final Optional<Integer> maxOccurs;
 
-        Version(String minVersion, String maxVersion, Integer minOccurs, Integer maxOccurs) {
+        public Version(String minVersion, String maxVersion, Integer minOccurs, Integer maxOccurs) {
             super(minVersion, maxVersion);
             this.minOccurs = Optional.ofNullable(minOccurs);
             this.maxOccurs = Optional.ofNullable(maxOccurs);
@@ -63,7 +63,7 @@ class Reference implements EDIReference {
         }
     }
 
-    Reference(String refId, EDIType.Type refTag, int minOccurs, int maxOccurs, List<Version> versions, String title, String description) {
+    public Reference(String refId, EDIType.Type refTag, int minOccurs, int maxOccurs, List<Version> versions, String title, String description) {
         this.refId = refId;
         this.refTag = refTag;
         this.minOccurs = minOccurs;
@@ -73,11 +73,11 @@ class Reference implements EDIReference {
         this.description = description;
     }
 
-    Reference(String refId, EDIType.Type refTag, int minOccurs, int maxOccurs, String title, String description) {
+    public Reference(String refId, EDIType.Type refTag, int minOccurs, int maxOccurs, String title, String description) {
         this(refId, refTag, minOccurs, maxOccurs, Collections.emptyList(), title, description);
     }
 
-    Reference(EDIType referencedType, int minOccurs, int maxOccurs) {
+    public Reference(EDIType referencedType, int minOccurs, int maxOccurs) {
         this.referencedType = referencedType;
         this.minOccurs = minOccurs;
         this.maxOccurs = maxOccurs;
@@ -103,11 +103,11 @@ class Reference implements EDIReference {
         return String.format(TOSTRING_FORMAT, refId, minOccurs, maxOccurs, referencedType);
     }
 
-    String getRefId() {
+    public String getRefId() {
         return refId;
     }
 
-    EDIType.Type getRefTag() {
+    public EDIType.Type getRefTag() {
         return refTag;
     }
 
@@ -116,7 +116,7 @@ class Reference implements EDIReference {
         return referencedType;
     }
 
-    void setReferencedType(EDIType referencedType) {
+    public void setReferencedType(EDIType referencedType) {
         this.referencedType = referencedType;
     }
 

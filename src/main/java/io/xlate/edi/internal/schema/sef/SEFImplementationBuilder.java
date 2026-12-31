@@ -1,4 +1,4 @@
-package io.xlate.edi.internal.schema;
+package io.xlate.edi.internal.schema.sef;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import io.xlate.edi.internal.schema.ElementPosition;
 import io.xlate.edi.internal.schema.implementation.CompositeImpl;
 import io.xlate.edi.internal.schema.implementation.ElementImpl;
 import io.xlate.edi.internal.schema.implementation.DiscriminatorImpl;

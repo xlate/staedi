@@ -1,4 +1,4 @@
-package io.xlate.edi.internal.schema;
+package io.xlate.edi.internal.schema.xml;
 
 import static io.xlate.edi.internal.schema.StaEDISchemaFactory.schemaException;
 
@@ -8,6 +8,7 @@ import java.util.logging.Logger;
 
 import javax.xml.stream.XMLStreamReader;
 
+import io.xlate.edi.internal.schema.StaEDISchemaFactory;
 import io.xlate.edi.schema.EDISchemaException;
 import io.xlate.edi.schema.EDIType;
 import io.xlate.edi.schema.SchemaFactory;

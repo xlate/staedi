@@ -33,6 +33,7 @@ import javax.xml.stream.XMLStreamReader;
 
 import org.junit.jupiter.api.Test;
 
+import io.xlate.edi.internal.schema.xml.SchemaReaderV4;
 import io.xlate.edi.schema.EDIComplexType;
 import io.xlate.edi.schema.EDISchemaException;
 import io.xlate.edi.schema.EDIType;

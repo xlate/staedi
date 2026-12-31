@@ -9,7 +9,7 @@ import io.xlate.edi.schema.EDISyntaxRule;
 import io.xlate.edi.schema.EDIType;
 
 @SuppressWarnings("java:S2160") // Intentionally inherit 'equals' from superclass
-class ControlType extends StructureType implements EDIControlType {
+public class ControlType extends StructureType implements EDIControlType {
 
     private final EDIElementPosition headerRefPosition;
     private final EDIElementPosition trailerRefPosition;
@@ -17,7 +17,7 @@ class ControlType extends StructureType implements EDIControlType {
     private final EDIControlType.Type countType;
 
     @SuppressWarnings("java:S107")
-    ControlType(String id,
+    public ControlType(String id,
             EDIType.Type type,
             String code,
             List<EDIReference> references,

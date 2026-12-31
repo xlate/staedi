@@ -1,6 +1,8 @@
-package io.xlate.edi.internal.schema;
+package io.xlate.edi.internal.schema.sef;
 
 import java.util.Collection;
+
+import io.xlate.edi.internal.schema.SchemaLimits;
 
 /**
  * Limits the size of the schema built from a single SEF file. Repeating

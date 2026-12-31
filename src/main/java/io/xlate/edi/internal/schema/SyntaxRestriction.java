@@ -21,13 +21,13 @@ import java.util.Objects;
 
 import io.xlate.edi.schema.EDISyntaxRule;
 
-class SyntaxRestriction implements EDISyntaxRule {
+public class SyntaxRestriction implements EDISyntaxRule {
 
     private static final String TOSTRING_FORMAT = "type: %s, positions: %s";
     private EDISyntaxRule.Type type;
     private List<Integer> positions;
 
-    SyntaxRestriction(EDISyntaxRule.Type type, List<Integer> positions) {
+    public SyntaxRestriction(EDISyntaxRule.Type type, List<Integer> positions) {
         Objects.requireNonNull(type, "syntax rule type must not be null");
         Objects.requireNonNull(positions, "syntax rule positions must not be null");
 
