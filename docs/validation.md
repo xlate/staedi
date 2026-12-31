@@ -28,6 +28,21 @@ Control schemas are used for handling the structural segments and elements of a 
 ### Transaction Schemas
 Transaction schemas are used to validate the structure and content of a transaction/message. These are the segments and elements that occur _within_ the transaction/message envelop (i.e. ST/SE or UNH/UNT). Developers must always provide a customer transaction schema if required. When _reading_ EDI, the schema must be set on the `EDIStreamReader` only at the point in the stream where the message header is being handled. In the case of X12, this would be any time between the start of the `ST` segment and the end of the `ST` segment. When _writing_ EDI, the schema must be set on the `EDIStreamWriter` at any time. Developers are responsible for managing whether the writer's transaction schema is set to `null` or a non-`null` value. The writer will always use the transaction schema if configured, unless the client application is writing control segment known to the currently-active control schema.
 
+### Schema Size Limits
+
+Types are repeated everywhere a schema uses them, so a very small schema can describe a structure too large to hold in memory. Since 1.30.0, `createSchema` throws an `EDISchemaException` when a schema exceeds either of these limits:
+
+| Content | Limit |
+|---|---|
+| Loops, segments, elements, and components, counted everywhere they are used | 250,000 |
+| Levels of types within one another, including the transaction and its loops | 200 |
+
+The first limit also applies separately to the content that StAEDI adds when reading a schema: the total `maxOccurs` of all `any` elements, positions skipped in an implementation, and the content of implementation types that do not declare a `sequence`. A type that contains itself always exceeds the second limit.
+
+SEF files have [limits of their own](sef.md#size-limits).
+
+Only load schemas from sources that you trust. A schema can include others by URL, and StAEDI opens those URLs.
+
 ## Behavior
 Validation errors are reported as stream events when reading, and as `EDIValidationException` when writing. Error reporters can replace both behaviors. See [Error handling](errors.md) for the details.
 
