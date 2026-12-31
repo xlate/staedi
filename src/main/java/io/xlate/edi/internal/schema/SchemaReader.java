@@ -5,7 +5,7 @@ import java.util.Map;
 import io.xlate.edi.schema.EDISchemaException;
 import io.xlate.edi.schema.EDIType;
 
-interface SchemaReader {
+public interface SchemaReader {
 
     default Map<String, EDIType> readTypes() throws EDISchemaException {
         return readTypes(true);

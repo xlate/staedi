@@ -1,4 +1,4 @@
-package io.xlate.edi.internal.schema;
+package io.xlate.edi.internal.schema.xml;
 
 import static io.xlate.edi.internal.schema.StaEDISchemaFactory.unexpectedElement;
 
@@ -6,10 +6,12 @@ import java.util.Map;
 
 import javax.xml.stream.XMLStreamReader;
 
+import io.xlate.edi.internal.schema.SchemaReader;
+import io.xlate.edi.internal.schema.StaEDISchemaFactory;
 import io.xlate.edi.schema.EDISchemaException;
 import io.xlate.edi.schema.EDIType;
 
-class SchemaReaderV2 extends SchemaReaderBase implements SchemaReader {
+public class SchemaReaderV2 extends SchemaReaderBase implements SchemaReader {
 
     public SchemaReaderV2(XMLStreamReader reader, Map<String, Object> properties) {
         super(StaEDISchemaFactory.XMLNS_V2, reader, properties);

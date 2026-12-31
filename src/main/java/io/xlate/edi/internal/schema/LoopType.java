@@ -9,12 +9,12 @@ import io.xlate.edi.schema.EDISyntaxRule;
 import io.xlate.edi.schema.EDIType;
 
 @SuppressWarnings("java:S2160") // Intentionally inherit 'equals' from superclass
-class LoopType extends StructureType implements EDILoopType {
+public class LoopType extends StructureType implements EDILoopType {
 
     private final EDIElementPosition levelIdPosition;
     private final EDIElementPosition parentIdPosition;
 
-    LoopType(String code,
+    public LoopType(String code,
             List<EDIReference> references,
             List<EDISyntaxRule> syntaxRules,
             EDIElementPosition levelIdPosition,

@@ -1,4 +1,4 @@
-package io.xlate.edi.internal.schema;
+package io.xlate.edi.internal.schema.sef;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -17,6 +17,15 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.logging.Logger;
 
+import io.xlate.edi.internal.schema.ElementPosition;
+import io.xlate.edi.internal.schema.ElementType;
+import io.xlate.edi.internal.schema.LoopType;
+import io.xlate.edi.internal.schema.Reference;
+import io.xlate.edi.internal.schema.SchemaReader;
+import io.xlate.edi.internal.schema.StaEDISchema;
+import io.xlate.edi.internal.schema.StaEDISchemaFactory;
+import io.xlate.edi.internal.schema.StructureType;
+import io.xlate.edi.internal.schema.SyntaxRestriction;
 import io.xlate.edi.internal.schema.implementation.TransactionImpl;
 import io.xlate.edi.schema.EDIReference;
 import io.xlate.edi.schema.EDISchemaException;
@@ -35,7 +44,7 @@ import io.xlate.edi.schema.implementation.EDITypeImplementation;
  * semantic rules are not enforced, and a warning is logged when a file contains
  * them.
  */
-class SchemaReaderSEF implements SchemaReader {
+public class SchemaReaderSEF implements SchemaReader {
 
     private static final Logger LOGGER = Logger.getLogger(SchemaReaderSEF.class.getName());
 
@@ -73,7 +82,7 @@ class SchemaReaderSEF implements SchemaReader {
      *            the transaction set or message to read, may be null when the file
      *            defines only one
      */
-    SchemaReaderSEF(InputStream stream, String transactionType) {
+    public SchemaReaderSEF(InputStream stream, String transactionType) {
         this.stream = stream;
         this.transactionType = transactionType;
         DEFINITION_SECTIONS.forEach(name -> sections.put(name, new LinkedHashMap<>()));
@@ -91,8 +100,8 @@ class SchemaReaderSEF implements SchemaReader {
             throw new EDISchemaException("Unable to read SEF stream", e);
         }
 
-        types.put(StaEDISchema.ANY_ELEMENT_ID, SchemaReaderBase.ANY_ELEMENT);
-        types.put(StaEDISchema.ANY_COMPOSITE_ID, SchemaReaderBase.ANY_COMPOSITE);
+        types.put(StaEDISchema.ANY_ELEMENT_ID, StaEDISchema.ANY_ELEMENT);
+        types.put(StaEDISchema.ANY_COMPOSITE_ID, StaEDISchema.ANY_COMPOSITE);
         transactionSet = selectTransaction();
         readTransaction();
 

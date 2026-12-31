@@ -15,14 +15,20 @@
  ******************************************************************************/
 package io.xlate.edi.internal.schema;
 
+import static java.util.stream.Collectors.toList;
+
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.StreamSupport;
 
 import io.xlate.edi.schema.EDIComplexType;
+import io.xlate.edi.schema.EDIReference;
 import io.xlate.edi.schema.EDISchemaException;
+import io.xlate.edi.schema.EDISimpleType;
+import io.xlate.edi.schema.EDISimpleType.Base;
 import io.xlate.edi.schema.EDIType;
 import io.xlate.edi.schema.EDIType.Type;
 import io.xlate.edi.schema.Schema;
@@ -39,6 +45,33 @@ public class StaEDISchema implements Schema {
 
     public static final String ANY_ELEMENT_ID = ID_PREFIX + "ANY_ELEMENT";
     public static final String ANY_COMPOSITE_ID = ID_PREFIX + "ANY_COMPOSITE";
+
+    public static final EDIReference ANY_ELEMENT_REF_OPT = new Reference(ANY_ELEMENT_ID, EDIType.Type.ELEMENT, 0, 1, null, null);
+    public static final EDIReference ANY_COMPOSITE_REF_OPT = new Reference(ANY_COMPOSITE_ID, EDIType.Type.COMPOSITE, 0, 99, null, null);
+
+    public static final EDIReference ANY_ELEMENT_REF_REQ = new Reference(ANY_ELEMENT_ID, EDIType.Type.ELEMENT, 1, 1, null, null);
+    public static final EDIReference ANY_COMPOSITE_REF_REQ = new Reference(ANY_COMPOSITE_ID, EDIType.Type.COMPOSITE, 1, 99, null, null);
+
+    public static final EDISimpleType ANY_ELEMENT = new ElementType(ANY_ELEMENT_ID,
+                                                                    Base.STRING,
+                                                                    -1,
+                                                                    "ANY",
+                                                                    0,
+                                                                    0,
+                                                                    99_999,
+                                                                    Collections.emptyMap(),
+                                                                    Collections.emptyList(),
+                                                                    null,
+                                                                    null);
+
+    public static final EDIComplexType ANY_COMPOSITE = new StructureType(ANY_COMPOSITE_ID,
+                                                                         Type.COMPOSITE,
+                                                                         "ANY",
+                                                                         IntStream.rangeClosed(0, 99).mapToObj(i -> ANY_ELEMENT_REF_OPT)
+                                                                                  .collect(toList()),
+                                                                         Collections.emptyList(),
+                                                                         null,
+                                                                         null);
 
     private volatile Integer hash = null;
 

@@ -1,4 +1,4 @@
-package io.xlate.edi.internal.schema;
+package io.xlate.edi.internal.schema.xml;
 
 import static io.xlate.edi.internal.schema.StaEDISchemaFactory.schemaException;
 import static io.xlate.edi.internal.schema.StaEDISchemaFactory.unexpectedElement;
@@ -25,6 +25,10 @@ import javax.xml.stream.Location;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamReader;
 
+import io.xlate.edi.internal.schema.Reference;
+import io.xlate.edi.internal.schema.SchemaReader;
+import io.xlate.edi.internal.schema.StaEDISchema;
+import io.xlate.edi.internal.schema.StaEDISchemaFactory;
 import io.xlate.edi.internal.schema.implementation.BaseComplexImpl;
 import io.xlate.edi.internal.schema.implementation.BaseImpl;
 import io.xlate.edi.internal.schema.implementation.CompositeImpl;
@@ -44,7 +48,7 @@ import io.xlate.edi.schema.implementation.Discriminator;
 import io.xlate.edi.schema.implementation.EDITypeImplementation;
 import io.xlate.edi.schema.implementation.LoopImplementation;
 
-class SchemaReaderV3 extends SchemaReaderBase implements SchemaReader {
+public class SchemaReaderV3 extends SchemaReaderBase implements SchemaReader {
 
     private static final Logger LOGGER = Logger.getLogger(SchemaReaderV3.class.getName());
 

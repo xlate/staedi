@@ -29,7 +29,7 @@ import io.xlate.edi.schema.EDISimpleType;
 //java:S107 : Constructor has 8 arguments
 //java:S2160 : Intentionally inherit 'equals' from superclass
 @SuppressWarnings({ "java:S107", "java:S2160" })
-class ElementType extends BasicType implements EDISimpleType {
+public class ElementType extends BasicType implements EDISimpleType {
 
     private static final String TOSTRING_FORMAT = "id: %s, type: %s, base: %s, code: %s, minLength: %d, maxLength: %d, values: %s";
 
@@ -47,12 +47,12 @@ class ElementType extends BasicType implements EDISimpleType {
     private final Supplier<Long> maxLengthDefault = this::getMaxLength;
     private final Supplier<Map<String, String>> valuesDefault = this::getValues;
 
-    static class Version extends VersionedProperty {
+    public static class Version extends VersionedProperty {
         final Optional<Long> minLength;
         final Optional<Long> maxLength;
         final Optional<Map<String, String>> values;
 
-        Version(String minVersion, String maxVersion, Long minLength, Long maxLength, Map<String, String> values) {
+        public Version(String minVersion, String maxVersion, Long minLength, Long maxLength, Map<String, String> values) {
             super(minVersion, maxVersion);
             this.minLength = Optional.ofNullable(minLength);
             this.maxLength = Optional.ofNullable(maxLength);
@@ -72,7 +72,7 @@ class ElementType extends BasicType implements EDISimpleType {
         }
     }
 
-    ElementType(String id, Base base, int scale, String code, int number, long minLength, long maxLength, Map<String, String> values, List<Version> versions, String title, String description) {
+    public ElementType(String id, Base base, int scale, String code, int number, long minLength, long maxLength, Map<String, String> values, List<Version> versions, String title, String description) {
         super(id, Type.ELEMENT, title, description);
         this.base = base;
         this.scale = scale;

@@ -1,10 +1,9 @@
-package io.xlate.edi.internal.schema;
+package io.xlate.edi.internal.schema.xml;
 
 import static io.xlate.edi.internal.schema.StaEDISchemaFactory.schemaException;
 import static io.xlate.edi.internal.schema.StaEDISchemaFactory.unexpectedElement;
 import static io.xlate.edi.internal.schema.StaEDISchemaFactory.unexpectedEvent;
 import static java.util.Objects.requireNonNull;
-import static java.util.stream.Collectors.toList;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -21,7 +20,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import javax.xml.namespace.QName;
@@ -29,12 +27,20 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
-import io.xlate.edi.schema.EDIComplexType;
+import io.xlate.edi.internal.schema.ControlType;
+import io.xlate.edi.internal.schema.ElementPosition;
+import io.xlate.edi.internal.schema.ElementType;
+import io.xlate.edi.internal.schema.LoopType;
+import io.xlate.edi.internal.schema.Reference;
+import io.xlate.edi.internal.schema.SchemaLimits;
+import io.xlate.edi.internal.schema.SchemaReader;
+import io.xlate.edi.internal.schema.StaEDISchema;
+import io.xlate.edi.internal.schema.StructureType;
+import io.xlate.edi.internal.schema.SyntaxRestriction;
 import io.xlate.edi.schema.EDIControlType;
 import io.xlate.edi.schema.EDIElementPosition;
 import io.xlate.edi.schema.EDIReference;
 import io.xlate.edi.schema.EDISchemaException;
-import io.xlate.edi.schema.EDISimpleType;
 import io.xlate.edi.schema.EDISimpleType.Base;
 import io.xlate.edi.schema.EDISyntaxRule;
 import io.xlate.edi.schema.EDIType;
@@ -58,33 +64,6 @@ abstract class SchemaReaderBase implements SchemaReader {
     static final String ATTR_COUNT_TYPE = "countType";
     static final String ATTR_LEVEL_ID_POSITION = "levelIdPosition";
     static final String ATTR_PARENT_ID_POSITION = "parentIdPosition";
-
-    static final EDIReference ANY_ELEMENT_REF_OPT = new Reference(StaEDISchema.ANY_ELEMENT_ID, EDIType.Type.ELEMENT, 0, 1, null, null);
-    static final EDIReference ANY_COMPOSITE_REF_OPT = new Reference(StaEDISchema.ANY_COMPOSITE_ID, EDIType.Type.COMPOSITE, 0, 99, null, null);
-
-    static final EDIReference ANY_ELEMENT_REF_REQ = new Reference(StaEDISchema.ANY_ELEMENT_ID, EDIType.Type.ELEMENT, 1, 1, null, null);
-    static final EDIReference ANY_COMPOSITE_REF_REQ = new Reference(StaEDISchema.ANY_COMPOSITE_ID, EDIType.Type.COMPOSITE, 1, 99, null, null);
-
-    static final EDISimpleType ANY_ELEMENT = new ElementType(StaEDISchema.ANY_ELEMENT_ID,
-                                                             Base.STRING,
-                                                             -1,
-                                                             "ANY",
-                                                             0,
-                                                             0,
-                                                             99_999,
-                                                             Collections.emptyMap(),
-                                                             Collections.emptyList(),
-                                                             null,
-                                                             null);
-
-    static final EDIComplexType ANY_COMPOSITE = new StructureType(StaEDISchema.ANY_COMPOSITE_ID,
-                                                                  Type.COMPOSITE,
-                                                                  "ANY",
-                                                                  IntStream.rangeClosed(0, 99).mapToObj(i -> ANY_ELEMENT_REF_OPT)
-                                                                           .collect(toList()),
-                                                                  Collections.emptyList(),
-                                                                  null,
-                                                                  null);
 
     final String xmlns;
 
@@ -170,8 +149,8 @@ abstract class SchemaReaderBase implements SchemaReader {
     public Map<String, EDIType> readTypes(boolean setReferences) throws EDISchemaException {
         Map<String, EDIType> types = new HashMap<>(100);
 
-        types.put(StaEDISchema.ANY_ELEMENT_ID, ANY_ELEMENT);
-        types.put(StaEDISchema.ANY_COMPOSITE_ID, ANY_COMPOSITE);
+        types.put(StaEDISchema.ANY_ELEMENT_ID, StaEDISchema.ANY_ELEMENT);
+        types.put(StaEDISchema.ANY_COMPOSITE_ID, StaEDISchema.ANY_COMPOSITE);
 
         nextTag(reader, "advancing to first schema element");
         QName element = reader.getName();
@@ -515,12 +494,12 @@ abstract class SchemaReaderBase implements SchemaReader {
 
             switch (parentType) {
             case SEGMENT:
-                optRef = ANY_COMPOSITE_REF_OPT;
-                reqRef = ANY_COMPOSITE_REF_REQ;
+                optRef = StaEDISchema.ANY_COMPOSITE_REF_OPT;
+                reqRef = StaEDISchema.ANY_COMPOSITE_REF_REQ;
                 break;
             case COMPOSITE:
-                optRef = ANY_ELEMENT_REF_OPT;
-                reqRef = ANY_ELEMENT_REF_REQ;
+                optRef = StaEDISchema.ANY_ELEMENT_REF_OPT;
+                reqRef = StaEDISchema.ANY_ELEMENT_REF_REQ;
                 break;
             default:
                 throw schemaException("Element " + qnAny + " may only be present for segmentType and compositeType", reader);
@@ -862,7 +841,7 @@ abstract class SchemaReaderBase implements SchemaReader {
             unused.remove(StaEDISchema.INTERCHANGE_ID);
             unused.remove(StaEDISchema.TRANSACTION_ID);
             unused.remove(StaEDISchema.IMPLEMENTATION_ID);
-            unused.remove(ANY_COMPOSITE.getId());
+            unused.remove(StaEDISchema.ANY_COMPOSITE.getId());
 
             types.values()
                  .stream()

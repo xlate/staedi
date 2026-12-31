@@ -33,6 +33,10 @@ import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
+import io.xlate.edi.internal.schema.sef.SchemaReaderSEF;
+import io.xlate.edi.internal.schema.xml.SchemaReaderV2;
+import io.xlate.edi.internal.schema.xml.SchemaReaderV3;
+import io.xlate.edi.internal.schema.xml.SchemaReaderV4;
 import io.xlate.edi.schema.EDISchemaException;
 import io.xlate.edi.schema.EDIType;
 import io.xlate.edi.schema.Schema;
@@ -44,9 +48,9 @@ public class StaEDISchemaFactory implements SchemaFactory {
     static final XMLInputFactory FACTORY = XMLInputFactory.newInstance();
     static final String SCHEMA_TAG = "schema";
 
-    static final String XMLNS_V2 = "http://xlate.io/EDISchema/v2";
-    static final String XMLNS_V3 = "http://xlate.io/EDISchema/v3";
-    static final String XMLNS_V4 = "http://xlate.io/EDISchema/v4";
+    public static final String XMLNS_V2 = "http://xlate.io/EDISchema/v2";
+    public static final String XMLNS_V3 = "http://xlate.io/EDISchema/v3";
+    public static final String XMLNS_V4 = "http://xlate.io/EDISchema/v4";
 
     static final Map<QName, BiFunction<XMLStreamReader, Map<String, Object>, SchemaReader>> readerFactories = new HashMap<>(3);
     static final Set<String> supportedProperties = new HashSet<>();
@@ -133,7 +137,7 @@ public class StaEDISchemaFactory implements SchemaFactory {
         }
     }
 
-    static Map<String, EDIType> readSchemaTypes(URL location, Map<String, Object> properties) throws EDISchemaException {
+    public static Map<String, EDIType> readSchemaTypes(URL location, Map<String, Object> properties) throws EDISchemaException {
         LOGGER.fine(() -> "Reading schema from URL: " + location);
 
         try (InputStream stream = location.openStream()) {
@@ -203,23 +207,23 @@ public class StaEDISchemaFactory implements SchemaFactory {
         return new EDISchemaException(e.getMessage(), e);
     }
 
-    static StaEDISchemaReadException schemaException(String message) {
+    public static StaEDISchemaReadException schemaException(String message) {
         return new StaEDISchemaReadException(message, null, null);
     }
 
-    static StaEDISchemaReadException schemaException(String message, XMLStreamReader reader) {
+    public static StaEDISchemaReadException schemaException(String message, XMLStreamReader reader) {
         return schemaException(message, reader, null);
     }
 
-    static StaEDISchemaReadException unexpectedElement(QName element, XMLStreamReader reader) {
+    public static StaEDISchemaReadException unexpectedElement(QName element, XMLStreamReader reader) {
         return schemaException("Unexpected XML element [" + element.toString() + ']', reader);
     }
 
-    static StaEDISchemaReadException unexpectedEvent(XMLStreamReader reader) {
+    public static StaEDISchemaReadException unexpectedEvent(XMLStreamReader reader) {
         return schemaException("Unexpected XML event [" + reader.getEventType() + ']', reader);
     }
 
-    static StaEDISchemaReadException schemaException(String message, XMLStreamReader reader, Throwable cause) {
+    public static StaEDISchemaReadException schemaException(String message, XMLStreamReader reader, Throwable cause) {
         return new StaEDISchemaReadException(message, reader.getLocation(), cause);
     }
 }

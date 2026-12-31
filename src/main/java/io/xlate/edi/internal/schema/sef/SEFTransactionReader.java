@@ -1,4 +1,4 @@
-package io.xlate.edi.internal.schema;
+package io.xlate.edi.internal.schema.sef;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;

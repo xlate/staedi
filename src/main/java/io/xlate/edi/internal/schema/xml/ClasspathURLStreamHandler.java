@@ -1,4 +1,4 @@
-package io.xlate.edi.internal.schema;
+package io.xlate.edi.internal.schema.xml;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;

@@ -12,10 +12,10 @@ import io.xlate.edi.schema.EDIType;
  * used when validating, which allows a very small schema to describe a structure
  * too large to be held in memory, or one without an end.
  */
-class SchemaLimits {
+public class SchemaLimits {
 
     /** Loops, segments, elements, and components, counted everywhere they are used */
-    static final int MAX_ITEMS = 250_000;
+    public static final int MAX_ITEMS = 250_000;
     /** Types within one another, including loops */
     static final int MAX_DEPTH = 200;
 
@@ -33,7 +33,7 @@ class SchemaLimits {
      * Count items that are created by the reader rather than being present
      * individually in the schema.
      */
-    void addItems(long count) {
+    public void addItems(long count) {
         added += count;
         checkItems(added);
     }
@@ -42,11 +42,11 @@ class SchemaLimits {
      * Loops are read recursively, and not every XML parser limits how deep they
      * may be nested.
      */
-    void startLoop() {
+    public void startLoop() {
         checkDepth(++openLoops);
     }
 
-    void endLoop() {
+    public void endLoop() {
         openLoops--;
     }
 
@@ -54,7 +54,7 @@ class SchemaLimits {
      * Check the structure that results from repeating each type everywhere it is
      * used. The size of each type is only determined once.
      */
-    void checkSize(EDIType root) {
+    public void checkSize(EDIType root) {
         getSize(root, 1);
     }
 

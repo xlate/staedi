@@ -1,6 +1,8 @@
-package io.xlate.edi.internal.schema;
+package io.xlate.edi.internal.schema.sef;
 
 import javax.xml.stream.Location;
+
+import io.xlate.edi.internal.schema.StaEDISchemaReadException;
 
 /**
  * Position within the text of a single record.
