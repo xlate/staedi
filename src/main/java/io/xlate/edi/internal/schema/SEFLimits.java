@@ -12,7 +12,7 @@ class SEFLimits {
     /** Loops and patterns within one another */
     static final int MAX_DEPTH = 100;
     /** Loops, segments, elements, and components, counted everywhere they are used */
-    static final int MAX_ITEMS = 250_000;
+    static final int MAX_ITEMS = SchemaLimits.MAX_ITEMS;
     /** Codes read from the dictionary and code sets, and the values made from them */
     static final int MAX_CODES = 500_000;
     /** Segments, loops, and codes compared to merge alternates and to tell them apart */

@@ -22,6 +22,7 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import javax.xml.namespace.QName;
 import javax.xml.stream.XMLStreamConstants;
@@ -116,6 +117,7 @@ abstract class SchemaReaderBase implements SchemaReader {
 
     protected XMLStreamReader reader;
     protected Map<String, Object> properties;
+    final SchemaLimits limits = new SchemaLimits();
 
     protected SchemaReaderBase(String xmlns, XMLStreamReader reader, Map<String, Object> properties) {
         this.xmlns = xmlns;
@@ -526,6 +528,7 @@ abstract class SchemaReaderBase implements SchemaReader {
 
             final int min = reference.getMinOccurs();
             final int max = reference.getMaxOccurs();
+            limits.addItems(Math.max(max, 0));
 
             for (int i = 0; i < max; i++) {
                 refs.add(i < min ? reqRef : optRef);
@@ -561,7 +564,9 @@ abstract class SchemaReaderBase implements SchemaReader {
         Reference ref;
 
         if (qnLoop.equals(element)) {
+            limits.startLoop();
             StructureType loop = readComplexType(reader, element, types);
+            limits.endLoop();
             nameCheck(refId, types, reader);
             types.put(refId, loop);
             ref = new Reference(refId, refTag, minOccurs, maxOccurs, title, null);
@@ -823,6 +828,11 @@ abstract class SchemaReaderBase implements SchemaReader {
              .stream()
              .filter(StructureType.class::isInstance)
              .forEach(struct -> setReferences((StructureType) struct, types));
+
+        Stream.of(StaEDISchema.INTERCHANGE_ID, StaEDISchema.TRANSACTION_ID)
+              .map(types::get)
+              .filter(Objects::nonNull)
+              .forEach(limits::checkSize);
 
         logUnusedTypes(types, Level.INFO);
     }

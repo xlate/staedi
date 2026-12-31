@@ -221,6 +221,7 @@ class SchemaReaderV3 extends SchemaReaderBase implements SchemaReader {
 
     EDITypeImplementation getDefaultImplementation(EDIReference standardReference, int position) {
         EDIType std = standardReference.getReferencedType();
+        limits.addItems(1);
 
         switch (std.getType()) {
         case ELEMENT:
@@ -291,7 +292,9 @@ class SchemaReaderV3 extends SchemaReaderBase implements SchemaReader {
             if (sequence.isEmpty()) {
                 throw schemaException("segment element must be first child of loop sequence", reader);
             }
+            limits.startLoop();
             LoopImplementation loop = readLoopImplementation(reader, entryName, false);
+            limits.endLoop();
             implementedTypes.add(loop);
             sequence.add(loop);
         } else if (entryName.equals(qnSegment)) {
@@ -341,6 +344,8 @@ class SchemaReaderV3 extends SchemaReaderBase implements SchemaReader {
         implementedTypes.add(type);
 
         int position = ((Positioned) type).getPosition();
+
+        limits.addItems(Math.max(position - sequence.size(), 0));
 
         while (position > sequence.size()) {
             sequence.add(null);
