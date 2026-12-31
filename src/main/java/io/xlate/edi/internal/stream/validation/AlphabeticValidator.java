@@ -15,16 +15,31 @@
  ******************************************************************************/
 package io.xlate.edi.internal.stream.validation;
 
+import java.util.List;
+
 import io.xlate.edi.internal.stream.tokenization.CharacterSet;
+import io.xlate.edi.internal.stream.tokenization.Dialect;
+import io.xlate.edi.schema.EDISimpleType;
+import io.xlate.edi.stream.EDIStreamValidationError;
 
 /**
  * Validates EDIFACT alphabetic (<code>a</code>) elements: every character must
- * be a letter or a space.
+ * be a letter or a space. The value must be one of the element's codes, if any.
  */
 class AlphabeticValidator extends StringValidator {
 
     @Override
     boolean isValidCharacter(CharacterSet characters, int codePoint) {
         return characters.isAlphabetic(codePoint);
+    }
+
+    @Override
+    void validate(Dialect dialect,
+                  EDISimpleType element,
+                  CharSequence value,
+                  List<EDIStreamValidationError> errors) {
+
+        super.validate(dialect, element, value, errors);
+        validateCode(dialect, element, value, errors);
     }
 }

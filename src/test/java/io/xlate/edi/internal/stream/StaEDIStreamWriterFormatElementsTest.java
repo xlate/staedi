@@ -145,6 +145,111 @@ class StaEDIStreamWriterFormatElementsTest {
         assertEquals("S01*" + expected, stream.toString().split("~")[3]);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            // Dictionary minimum is 3, raised to 5 by the guideline for the first element
+            "AAA=[1;5:6][1], A*B, 'A    *B  '",
+            // Lowered to 1 for the first element only
+            "AAA=[1;1:6][1], A*B, 'A*B  '",
+            // Raised by a mask, for text and for a number
+            "'AAA=[1][2],.[5:6].[4:6]', A*7, 'A    *0007'",
+            // Raised for a component
+            "'AAA=[1][C1]\n.COMS\nC1=[1;5:6][1]', A*B:C, 'A  *B    :C  '",
+            // Not changed
+            "AAA=[1][2], A*7, 'A  *07'"
+    })
+    void testPaddedToMinimumLengthOfGuideline(String segment, String values, String expected) throws Exception {
+        String sef = ".VER 1.61\n.INI\nTEST,,004 010,X,X12-4010,Test\n"
+                + ".SETS\n850=[AAA" + (segment.contains(",.[") ? "*1" : "") + ",M]\n.SEGS\n" + segment
+                + "\n.ELMS\n1=AN,3,6\n2=N0,2,6";
+        Schema transaction = SchemaFactory.newFactory()
+                .createSchema(new ByteArrayInputStream(sef.getBytes(StandardCharsets.UTF_8)));
+
+        for (boolean streamed : new boolean[] { false, true }) {
+            setup();
+            reportErrors();
+            EDIStreamWriter writer = startInterchange();
+            writer.setTransactionSchema(transaction);
+            isa(writer, "ZZ", "200301", "1");
+            write(writer, "GS", "PO", "SENDER", "RECEIVER", "20200301", "1430", "1", "X", "004010");
+            write(writer, "ST", "850", "0001");
+            writer.writeStartSegment("AAA");
+
+            for (String value : values.split("\\*")) {
+                if (!streamed && !value.contains(":")) {
+                    writer.writeElement(value);
+                    continue;
+                }
+
+                writer.writeStartElement();
+
+                if (!value.contains(":")) {
+                    writer.writeElementData(value);
+                } else {
+                    for (String component : value.split(":")) {
+                        if (streamed) {
+                            writer.startComponent();
+                            writer.writeElementData(component);
+                            writer.endComponent();
+                        } else {
+                            writer.writeComponent(component);
+                        }
+                    }
+                }
+
+                writer.endElement();
+            }
+
+            writer.writeEndSegment();
+            write(writer, "SE", "3", "0001");
+            writer.flush();
+
+            assertEquals(Collections.emptyList(), errors);
+            assertEquals("AAA*" + expected, stream.toString().split("~")[3]);
+        }
+    }
+
+    /** The implementation is not known until the second element, which has the code of each alternate loop */
+    @ParameterizedTest
+    @CsvSource({
+            // Dictionary minimum is 3, but the standard allows 1 because of BBB
+            "'AAA=[1][2,M][1]', A*X*B, 'A  *X*B  ', ",
+            "'AAA=[1][2,M][1]', A*Y*B, 'A  *Y*B  ', ",
+            // Raised by the guideline
+            "'AAA=[1;5:6][2,M][1]', A*X*B, 'A    *X*B  ', ",
+            // Component of a composite
+            "'AAA=[C1][2,M][1]', A:C*X*B, 'A  :C    *X*B  ', ",
+            // Different for each alternate, so padded to the shortest
+            "'AAA=[1][2,M][1],.[5:6]..,.[4:6]..', A*Y*B, 'A   *Y*B  ', ",
+            "'AAA=[1][2,M][1],.[5:6]..,.[4:6]..', A*X*B, 'A   *X*B  ', 'AAA1 DATA_ELEMENT_TOO_SHORT A   '",
+            // Not used by the second alternate
+            "'AAA=[1][2,M][1],...,!..', A*X*B, 'A  *X*B  ', "
+    })
+    void testPaddedToMinimumLengthOfGuidelineBeforeDiscriminator(String segment, String values, String expected, String error) throws Exception {
+        String masks = segment.contains("],") ? "*1,*2" : ",";
+        String sef = ".VER 1.61\n.INI\nTEST,,004 010,X,X12-4010,Test\n"
+                + ".SETS\n850={A:1[AAA" + masks.split(",", -1)[0] + ",M]}{B:1-10[AAA" + masks.split(",", -1)[1] + ",M]}[BBB]\n"
+                + ".SEGS\n" + segment + "\nBBB=[1;1:6]\n.COMS\nC1=[1][1;5:6]\n"
+                + ".ELMS\n1=AN,3,6\n2=ID,1,2\n"
+                + ".CODES\n2=X,Y%[X]+850/1///2[Y]+850/2///2";
+        Schema transaction = SchemaFactory.newFactory()
+                .createSchema(new ByteArrayInputStream(sef.getBytes(StandardCharsets.UTF_8)));
+
+        reportErrors();
+        EDIStreamWriter writer = startInterchange();
+        writer.setTransactionSchema(transaction);
+        isa(writer, "ZZ", "200301", "1");
+        write(writer, "GS", "PO", "SENDER", "RECEIVER", "20200301", "1430", "1", "X", "004010");
+        write(writer, "ST", "850", "0001");
+        write(writer, "AAA", Arrays.stream(values.split("\\*"))
+                .map(value -> value.contains(":") ? value.split(":") : value)
+                .toArray());
+        writer.flush();
+
+        assertEquals("AAA*" + expected, stream.toString().split("~")[3]);
+        assertEquals(error == null ? Collections.emptyList() : Collections.singletonList(error), errors);
+    }
+
     static final String STREAMED_SCHEMA = "<schema xmlns=\"http://xlate.io/EDISchema/v4\">"
             + "<transaction><sequence><segment type=\"S01\"/></sequence></transaction>"
             + "%s"

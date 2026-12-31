@@ -1,7 +1,6 @@
 package io.xlate.edi.internal.stream.validation;
 
 import java.util.List;
-import java.util.Set;
 
 import io.xlate.edi.internal.stream.tokenization.Dialect;
 import io.xlate.edi.schema.EDISimpleType;
@@ -21,11 +20,6 @@ class IdentifierValidator extends AlphaNumericValidator {
                   List<EDIStreamValidationError> errors) {
 
         super.validate(dialect, element, value, errors);
-
-        Set<String> valueSet = element.getValueSet(dialect.getTransactionVersionString());
-
-        if (!valueSet.isEmpty() && !valueSet.contains(value.toString())) {
-            errors.add(EDIStreamValidationError.INVALID_CODE_VALUE);
-        }
+        validateCode(dialect, element, value, errors);
     }
 }

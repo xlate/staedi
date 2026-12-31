@@ -70,6 +70,8 @@ Some elements are written without being padded:
 - **Dates:** a date is validated, but never padded.
 - **Elements with lengths that depend on a version not yet known:** these are validated as written when the segment ends. In the X12 control segments this applies only to `GS04`, which is written before the version in `GS08`. It is a date, so it would not be padded in any case.
 
+An implementation schema may change the minimum length of an element. If a discriminator selects the implementation, the elements up to and including it are written before the implementation is known. They are padded to the shortest minimum length of the implementations that may be selected, so a value may still be too short for the one that is selected.
+
 ### Delimiters
 
 Set the delimiters for the output with these keys on `EDIOutputFactory`:

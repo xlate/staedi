@@ -1,6 +1,6 @@
 ## Overview
 
-Validation of EDI data is performed when reading or writing a stream of data using a schema object. All schemas are instantiated using a `SchemaFactory`, by providing an `InputStream` or `URL` to a schema definition declared using [EDI schema syntax](https://github.com/xlate/staedi/blob/master/src/main/resources/schema/EDISchema-v4.xsd). StAEDI supports two types of schemas - a control schema and a transaction schema.
+Validation of EDI data is performed when reading or writing a stream of data using a schema object. All schemas are instantiated using a `SchemaFactory`, by providing an `InputStream` or `URL` to a schema definition declared using [EDI schema syntax](https://github.com/xlate/staedi/blob/master/src/main/resources/schema/EDISchema-v4.xsd) or a [Standard Exchange Format (SEF) file](sef.md). StAEDI supports two types of schemas - a control schema and a transaction schema.
 
 ### Loading and attaching a schema
 
@@ -34,7 +34,7 @@ Validation errors are reported as stream events when reading, and as `EDIValidat
 ## Standard Versus Implementation
 Often when handling EDI, programs need to make the distinction between the _standard_ schema and an _implementation_ of that schema. For example, the standard may declare that a particular segment may occur five times whereas an implementation agreed upon by trading partners may further define that the same segment may only occur twice, and may even define the allowable values or elements that may be used in each occurrence.
 
-StAEDI supports implementation schemas as an extension to a standard and requires that both are defined in the schema XML file - [see example in one of StAEDI's test cases](https://github.com/xlate/staedi/blob/master/src/test/resources/x12/EDISchemaSegmentValidationImpl.xml). The information pertaining to the standard is defined by the `<transaction>` element whereas the implementation is defined by the `<implementation>` element that follows.
+StAEDI supports implementation schemas as an extension to a standard and requires that both are defined in the schema. For SEF files, see [SEF Schemas](sef.md). In a schema XML file, they are defined separately - [see example in one of StAEDI's test cases](https://github.com/xlate/staedi/blob/master/src/test/resources/x12/EDISchemaSegmentValidationImpl.xml). The information pertaining to the standard is defined by the `<transaction>` element whereas the implementation is defined by the `<implementation>` element that follows.
 
 When defining an implementation of a segment or loop structure, the developer may either include or omit the structures components. If a component is omitted it is considered to be "not used" in that implementation.
 
